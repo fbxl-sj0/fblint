@@ -1,0 +1,208 @@
+#
+# Project: fb-linter
+# ------------------
+#
+# File: fblint.example.toml
+#
+# Purpose:
+#
+#     Show the supported project configuration keys and value forms.
+#
+# Responsibilities:
+#
+#     - provide a copyable starting point for repository policy
+#     - document array, Boolean, integer, and string settings
+#
+# This file intentionally does NOT contain:
+#
+#     - machine-specific paths
+#     - source rewriting policy
+#     - per-developer overrides
+#
+
+[tool.fblint]
+# Defaults follow the command name: fb_lint uses lint, fb_analyzer uses analyze,
+# and the compatibility fb_linter command uses all. Uncomment to override.
+# engine = "lint"
+profile = "strict"
+target = "windows"
+format = "text"
+progress = false
+# One main analysis thread plus one compiler-query worker. Set 1 for a serial
+# comparison or when another build already saturates the machine.
+jobs = 2
+semantic-analysis = true
+# Whole-context semantic rules run once and replay exact findings by default.
+# Disable only for parity diagnosis or a deliberately memory-constrained run.
+context-rule-cache = true
+# Retain validated global facts and a compact source owner for each local core
+# row so additional files replay only their own bindings, procedures and AST.
+semantic-core-cache = true
+# Reuse a bounded, immutable native-call projection between rule passes.
+semantic-call-cache = true
+# Opt-in CI policy: reject missing or unsupported current compiler models.
+# Requiring models also reports status, regardless of show-semantic or quiet.
+require-semantic = false
+show-semantic = false
+# Set only when compiler discovery does not find a compiler with model support.
+# compiler = "C:/toolchain/bin/fbc.exe"
+# Reuse an FBC -semantic-bundle pair. The command line must also identify the
+# matching compilation unit with --semantic-root and should list that root
+# before included inputs so the context cache can begin immediately.
+# semantic-bundle = "C:/project/build/lint/project"
+# An integer applies one project-wide policy. Use "auto" for a repository
+# which deliberately preserves stable per-file historical indentation widths.
+indent-width = 4
+max-line-length = 400
+max-routine-lines = 280
+# Physical source-line limit for FBL-DESIGN-003; zero disables the check.
+max-module-lines = 1000
+# Compiler-counted direct UDT instance-field limit; zero disables the check.
+max-instance-fields = 7
+# Direct public callable member limit for FBL-DESIGN-010; zero disables it.
+max-public-methods = 20
+# Source-defined ancestor limit for FBL-DESIGN-006; zero disables the check.
+max-ancestors = 7
+# Exact qualified parent names, case-insensitive; comma or semicolon-separated.
+# A matching parent and its ancestors do not count, even when reached by an alias.
+ignored-parents = ""
+# Name edit distance for compiler-compatible virtual near misses; zero disables.
+# Values above the FreeBASIC identifier limit of 128 are rejected.
+virtual-near-miss-distance = 1
+# Actual override visibility policy for FBL-API-016 (opt-in/style).
+override-visibility-change = "any"
+override-check-destructors = false
+override-check-operators = false
+# FBL-METH-006 includes overriding destructors by default, independently of
+# the visibility policy above. Keep VIRTUAL when adding an OVERRIDE marker.
+override-ignore-destructors = false
+# Semicolon-separated, case-insensitive POSIX ERE patterns for BASE names.
+# Special names are Namespace.Type.Destructor and Namespace.Type.Operator.op.
+override-ignored-functions = ""
+# Explicit Unicode scalar allowances for FBL-SEC-014; no allowances by default.
+allowed-confusables = ""
+# Opt in to the three pinned Unicode-to-Unicode lookalike mappings.
+unicode-confusables = false
+max-complexity = 32
+# Explicit Return/procedure Exit limit for FBL-DESIGN-005.
+max-returns = 6
+# Opt-in compiler-owned routine-body statement limit; zero disables the check.
+max-statements = 50
+# Opt-in written branch-arm limit for FBL-DESIGN-009; zero reports any branch.
+max-branches = 12
+# Opt-in structured control-block nesting limit; zero disables the check.
+max-nesting = 0
+max-case-fanout = 32
+# Compiler-counted formal parameters; hidden method parameters are excluded.
+max-procedure-parameters = 7
+# Compiler-counted local variables and constants; parameters are excluded.
+max-procedure-locals = 15
+# Independent opt-in filtered argument and positional policies, each default 5.
+# Zero reports any counted binding; it does not disable these selected rules.
+max-arguments = 5
+max-positional-arguments = 5
+# Pylint-style namespace size includes formals and local type names.
+max-procedure-bindings = 15
+# Case-insensitive POSIX extended pattern. An empty string disables filtering.
+# This never changes the unfiltered max-procedure-parameters policy.
+ignored-argument-names = "^(_.*|ignored_|unused_)"
+# API-020 intentional scalar tag slots, using exact qualified type names.
+# Pointers and array descriptors do not inherit the scalar tag exemption.
+ignored-unnamed-parameter-types = ""
+# API-021/022 exact qualified identities, not names found in call text.
+# Entries: path|optional reason|optional replacement|optional allow-invalid.
+# A semicolon separates entries. Missing paths normally fail this root's policy;
+# allow-invalid admits APIs absent from the selected build. No automatic fix.
+disallowed-fields = ""
+disallowed-methods = ""
+# Macro names are global in FreeBASIC, even inside Namespace blocks. Use the
+# canonical name without a source type suffix; declarations alone do not warn.
+disallowed-macros = ""
+# Compiler-confirmed Boolean operands in simple If/ElseIf conditions.
+max-boolean-expressions = 5
+# Opt-in compiler-confirmed scalar Boolean parameters, including prototypes.
+# Hidden receivers, pointers, arrays, overrides and foreign APIs are excluded.
+# Set zero to report any scalar Boolean parameter.
+max-boolean-parameters = 3
+# Opt-in direct scalar Boolean fields; unions and packed layouts are excluded.
+# Set zero to report any scalar Boolean field.
+max-boolean-fields = 3
+# Explicit-selection-only FBL-NAME-006: report lengths at or below this value.
+# Zero disables the check; the maximum is FreeBASIC's 128-character limit.
+min-ident-chars = 1
+# Semicolon-separated, case-insensitive names exempt from the length policy.
+# Empty items are ignored; use ";" on the CLI to clear the default list.
+allowed-short-identifiers = "i;j;x;y;z;w;n"
+# Style/selection-only FBL-NAME-008 checks actual variable/body-formal bindings.
+# Replace the exact, case-insensitive list; an empty string disables the policy.
+# Use unsuffixed names, including interior periods for legacy BASIC identifiers.
+disallowed-names = "foo;baz;quux"
+# Initial-match POSIX extended regexes, separated by semicolons, not Python regex syntax.
+disallowed-name-patterns = ""
+# Exact names and patterns below exempt all matching declaration kinds first.
+allowed-names = ""
+allowed-name-patterns = ""
+min-ident-chars-check-overrides = false
+
+# LOOP-019 is style or opt-in. Only expanded DO openings receive this exemption.
+post-test-loop-ignore-macros = false
+# FBL-NAME-010 is style/explicit only. Allow conversion-style namespace suffixes.
+allowed-name-prefixes = "to;as;into;from;try_into;try_from"
+allow-exact-name-repetitions = true
+# FBL-ENUM-006 needs complete actual membership and original word boundaries.
+# Threshold zero reviews even one-member groups; it does not disable the rule.
+enum-variant-name-threshold = 3
+# FBL-DECL-026 separately checks complete source-field groups in named TYPEs.
+# Threshold zero reviews even one-member type-name repetitions.
+struct-field-name-threshold = 3
+# Keep exported enum and field interfaces quiet unless opted into review.
+avoid-breaking-exported-api = true
+# FBL-NAME-007 counts distinct letters in a compiler-defined lexical scope.
+# Visible enclosing bindings count; sibling/later scopes do not combine.
+# Zero reports any single-letter binding, rather than disabling the check.
+max-single-char-names = 4
+honor-suppressions = false
+report-unused-suppressions = false
+# Optional project copyright policy:
+# select = ["FBL-DOC-COPY-001"]
+# copyright-notice-rgx = "(?i)Copyright[[:space:]]+[0-9]{4}"
+# copyright-author = "Example Project"
+# copyright-min-file-size = 1024
+strict-headers = false
+strict-tabs = false
+fail-on-warning = false
+timings = false
+# Execute context checks and report their individual costs. This bypasses
+# finding-result reuse while retaining verified compiler-artifact caching.
+check-profile = false
+select = []
+ignore = []
+exclude = ["build/**", "vendor/**"]
+# Match written #include names for intentionally repeated, unguarded headers.
+# CLI --repeatable-include patterns replace this list, not append to it.
+repeatable-includes = []
+# repeatable-includes = ["generated-entries.bi", "tables/*.bi"]
+fix-type = "all"
+
+# Original declaration and call policies retained by the audit migration.
+numeric-suffixes = ""
+numeric-suffix-ignore-macros = true
+boolean-allowed-calls = ""
+method-static-check-empty = false
+exposed-fields-ignore-all-public = false
+exposed-fields-ignore-public = false
+declaration-names-strict = false
+declaration-names-ignore-macros = true
+redundant-declarations-ignore-macros = true
+ignored-include-files-rgx = ""
+override-dummy-names-rgx = "_+$|(_[a-zA-Z0-9_]*[a-zA-Z0-9]+?$)|dummy|^ignored_|^unused_"
+notes = "FIXME,XXX,TODO"
+notes-rgx = ""
+# Additional project comment prefixes recognized as suppression directives.
+external-suppression-prefixes = []
+
+# Constant/static float literals with at least this many significant digits
+# are intentional precision constants under FBL-NUM-049. Zero exempts all.
+const-literal-digits-threshold = 30
+
+# end of fblint.example.toml

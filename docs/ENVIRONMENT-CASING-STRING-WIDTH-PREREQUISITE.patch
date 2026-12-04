@@ -1,0 +1,20 @@
+--- a/src/fb_linter_semantic_string_values.bi
++++ b/src/fb_linter_semantic_string_values.bi
+@@ -42,7 +42,7 @@
+     Dim As ULongInt UnitMask = &hffULL
+     ValueKind = "bytes"
+     If Intrinsic.Kind = "wchr" Then
+-        Dim As LongInt NativeWideBytes = ConstantNumericTypeBytes(7)
++        Dim As LongInt NativeWideBytes = Schema27Number(Schema27Find("Y", LTrim(Str(Current.ModuleOrdinal)), "7"), 4)
+         If NativeWideBytes <> 1 AndAlso NativeWideBytes <> 2 AndAlso NativeWideBytes <> 4 Then FailureText = "string constructor wchar width is unavailable": Return 0
+         UnitChars = 8: ValueKind = "wide-units"
+         Select Case NativeWideBytes
+@@ -99,7 +99,7 @@
+     End Select
+     Dim As LongInt SourceWideBytes
+     If ValueKind = "wide-units" Then
+-        SourceWideBytes = ConstantNumericTypeBytes(7)
++        SourceWideBytes = Schema27Number(Schema27Find("Y", LTrim(Str(Fact.ModuleOrdinal)), "7"), 4)
+         If SourceWideBytes <> 1 AndAlso SourceWideBytes <> 2 AndAlso SourceWideBytes <> 4 Then
+             FailureText = "string value source wchar width is unavailable": Return 0
+         End If

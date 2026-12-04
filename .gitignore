@@ -1,0 +1,55 @@
+# fb-linter
+# File .gitignore
+# Keep local build products, compiler settings, and audit scratch files out of Git.
+
+*.ps1
+*.exe
+.semantic-cache
+build
+*.c
+*.py
+*.plist
+*.log
+*.json
+*.csv
+*.o
+*.rs
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# FreeBASIC compiler output
+*.fbcsem
+*.fbcdia
+*.fbc-*.asm
+
+# Compiler pointers hold paths for the local installation. The escaped home
+# patterns match literal backslashes left in directory names by Windows builds.
+/fb_linter.compiler
+/fb_linter.compiler.rollback
+/\\home/
+/\\home\\*/
+
+# Local backups and scratch probes
+*.bak
+/audit-tools/build-candidate.ps1.adopting-279
+/_probe_printf_semantic.bas
+/probe_abs_cast.bas
+/probe_nan_cast.bas
+/semantic_probe.tsv
+/test_explicit_numeric_cast_unsafe.tsv
+/test_misplaced_widening_cast.tsv
+/test_misplaced_widening_cast-debug.tsv
+/audit-tools/quote-input-probe.tsv
+/audit-tools/static-construction-extra*.tsv
+/audit-tools/static-construction-probe*.tsv
+/audit-tools/terminating-continue-probe.tsv
+
+# Captured lint output and retired integration archives
+/docs/*.jsonl
+/docs/migration-test-logs/*.jsonl
+/docs/migration-test-logs/*.tsv
+/docs/retired-integration-artifacts-*.zip
+
+# end of .gitignore

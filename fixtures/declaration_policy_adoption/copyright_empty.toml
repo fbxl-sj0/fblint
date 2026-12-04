@@ -1,0 +1,7 @@
+# Project: fb-linter declaration policy tests
+# File: copyright_empty.toml
+# Purpose: Preserve an explicitly configured empty matching pattern.
+# Responsibilities: Configuration presence independent of value length.
+# This file intentionally does NOT configure a nonempty notice pattern.
+copyright-notice-rgx = ""
+# end of copyright_empty.toml

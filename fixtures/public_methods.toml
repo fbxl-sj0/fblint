@@ -1,0 +1,6 @@
+# Project: fb-linter public API budget regressions
+# File: public_methods.toml
+# Purpose: Check configuration loading and explicit command-line precedence.
+[tool.fblint]
+max-public-methods = 21
+# end of public_methods.toml

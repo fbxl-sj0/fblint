@@ -1,0 +1,43 @@
+' Project: fb-linter regression tests
+' File: test_float_literals.bas
+' Purpose: Exercise native floating literal loss and excessive precision.
+' Responsibilities: Single/Double inputs, context exceptions and quiet controls.
+' This file intentionally does NOT execute floating arithmetic or require rewrites.
+#Lang "fb"
+Const shorterConstant As Double = 0.1000000000000000001 ' EXPECT: FBL-NUM-049
+Const preciseConstant As Double = 1.01234567890123456789012345678901234567890
+Dim Shared preciseGlobal As Double = 1.01234567890123456789012345678901234567890
+Var preciseAuto = 1.01234567890123456789012345678901234567890 ' EXPECT: FBL-NUM-049
+#Define FLOAT_LITERAL_VALUE 0.123456789!
+#If 0
+Print 0.123456789!, 9007199254740993.0
+#EndIf
+Sub Inputs()
+    Dim singleValue As Single = 0.123456789! ' EXPECT: FBL-NUM-049
+    Dim doubleValue As Double = 0.1000000000000000001 ' EXPECT: FBL-NUM-049
+    Static preciseLocal As Double = 1.01234567890123456789012345678901234567890
+    Const preciseNested As Double = 1.01234567890123456789012345678901234567890
+    Dim preciseValue As Double = 1.01234567890123456789012345678901234567890 ' EXPECT: FBL-NUM-049
+    Var preciseAutoLocal = 1.01234567890123456789012345678901234567890 ' EXPECT: FBL-NUM-049
+    Dim items(0 To 1) As Single = {0.123456789!, 0.123456!} ' EXPECT: FBL-NUM-049
+    Print 1.0000008!, 0.123456!, 0.0000000001!, 0.12345678901234567
+    Print 1.0000009! ' EXPECT: FBL-NUM-049
+    Print 1.123456788888e-10! ' EXPECT: FBL-NUM-049
+    Print 4.886506780521244E-03, 0.00000000001e-10
+    Print 2.2250738585072011e-308 ' EXPECT: FBL-NUM-049
+    Print 1.000000000000001e-324 ' EXPECT: FBL-NUM-049
+    Print 3.0000000000000000e0 ' EXPECT: FBL-NUM-049
+    Print 3.0000000000000000, 1.000000000000001!, 1.000000000000001
+    Print 0.99999999999999! ' EXPECT: FBL-NUM-023
+    Print 16777217.0!, -16777219.0! ' EXPECT: FBL-NUM-023 EXPECT: FBL-NUM-023
+    Print 9007199254740993.0 ' EXPECT: FBL-NUM-023
+    Print 16777216.0!, 16777218.0!, 9007199254740992.0
+    Print 1.00000000000000001e1 ' EXPECT: FBL-NUM-049
+    Print 1e25! ' EXPECT: FBL-NUM-023
+    Print 1e99 ' EXPECT: FBL-NUM-023
+    Print 1e100!, 1e3300, -1e3300 ' EXPECT: FBL-NUM-023 EXPECT: FBL-NUM-023 EXPECT: FBL-NUM-023
+    singleValue = 16777217.0 ' EXPECT: FBL-NUM-023
+    Print FLOAT_LITERAL_VALUE ' EXPECT: FBL-NUM-049
+    Print SizeOf(0.123456789!), shorterConstant, &HFFFFFFF!
+End Sub
+' end of test_float_literals.bas

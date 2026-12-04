@@ -1,0 +1,1314 @@
+*** Begin Patch
+*** Update File: C:/fblint/docs/RULES.md
+@@
+ | `FBL-DESIGN-001` | design and complexity |  | Compiler-counted local variables and constants exceed the configured limit; parameters, fields, module symbols, and compiler temporaries are excluded. |
+ | `FBL-DESIGN-002` | design and complexity |  | Compiler-confirmed Boolean operands in a simple If or ElseIf condition exceed the configured limit; nested, continued, overloaded, and ambiguous conditions are skipped. |
+ | `FBL-DESIGN-003` | design and complexity |  | Physical source lines in a FreeBASIC module exceed the configured limit; only .bas and .bi files are checked, and zero disables the check. |
+-| `FBL-DESIGN-004` | design and complexity |  | Compiler-counted direct instance fields exceed the configured limit; methods and static members are excluded, while unions, nested aggregates, overlapping zero-offset fields, and incomplete semantic models are skipped. |
++| `FBL-DESIGN-004` | design and complexity |  | Opt-in compiler-owned direct declared instance-field budget (default 7; zero disables). Schema 27 includes nested/included types, union alternatives and expanded declarations. Arrays/bitfields count once; static, inherited and generated storage do not count. No layout guesses or automatic rewrite. |
+ | `FBL-DESIGN-005` | design and complexity |  | Compiler-owned explicit procedure-exit count exceeds max-returns (default 6; zero reports any exit). Schema 27 uses accepted statements, effective GOSUB policy and actual branch targets, including expansions, methods and selected preprocessing. Loop/GOSUB returns and implicit fallthrough do not count; older transports retain conservative source tracking. |
+ | `FBL-DESIGN-006` | design and complexity |  | design and complexity diagnostic. |
+ | `FBL-DESIGN-007` | design and complexity |  | design and complexity diagnostic. |
+ | `FBL-DESIGN-008` | design and complexity |  | Compiler-owned routine statement count exceeds max-statements (default 50; zero disables). Accepted declarations, operations, control headers, Case/ElseIf clauses and written routine exits count once. Closers, labels, Else separators, aggregate members and assembly lines do not count. This is not a lowered-node or physical-line metric. |
+ | `FBL-DESIGN-009` | design and complexity |  | Style or opt-in: compiler-owned routine branches exceed max-branches (default 12; zero reports any branch). If/ElseIf/Else arms, Case clauses and For/Do/While loops count once, including inline and expanded forms. Short-circuit expressions, helper jumps and destructor loops do not count. Not CFG or cognitive complexity; no source-only fallback. |
++| `FBL-DESIGN-010` | design and complexity |  | Style or opt-in: canonical direct public methods exceed max-public-methods (default 20; zero disables). Uses schema 27 type ownership and visibility. Ordinary/static methods, overloads and property accessors count as distinct entries; inherited APIs, private/protected members, special routines and procedure-pointer fields do not. Missing physical declaration sites are reported as unlocated. No automatic API rewrite. |
+ | `FBL-DOC-BIN-001` | documentation and suppressions |  | documentation and suppressions diagnostic. |
+ | `FBL-DOC-BIN-002` | documentation and suppressions |  | documentation and suppressions diagnostic. |
+ | `FBL-DOC-BIN-003` | documentation and suppressions |  | documentation and suppressions diagnostic. |
+*** Add File: C:/fblint/docs/SEMANTIC-DESIGN-BUDGETS.md
++<!--
++    Project: fb-linter compiler-owned design policies
++    File: SEMANTIC-DESIGN-BUDGETS.md
++    Purpose: Explain direct member budgets and their evidence requirements.
++    Responsibilities: Counting policy, configuration, locations and compatibility.
++    This file intentionally does NOT prescribe ABI or public API changes.
++-->
++# Compiler-owned member budgets
++
++Ruleset 2026.10.055 measures declared members using FBC schema-27 canonical
++symbol identities. These are review policies, not compiler errors. They run
++under `--profile style` or explicit rule selection; they do not change strict
++lint defaults or rewrite source.
++
++| Rule | Count | Default limit | CLI/TOML setting |
++| --- | --- | --- | --- |
++| `FBL-DESIGN-004` | Direct declared instance fields | 7 | `max-instance-fields` |
++| `FBL-DESIGN-010` | Direct public callable members | 20 | `max-public-methods` |
++
++The diagnostic is emitted only when the count exceeds the limit. Zero disables
++that budget. Configuration accepts nonnegative integers, and CLI values override
++TOML settings. `--show-settings` reports the effective values.
++
++## Public callable members
++
++The compiler determines ownership, visibility and procedure kind. An ordinary
++instance or static Sub/Function counts once. Each overload and each property
++getter/setter has its own identity and counts separately. A prototype followed
++by its body is still one procedure, not two.
++
++Inherited, private and protected members do not contribute to the derived
++type's direct public API. Constructors, destructors, operators, compiler-generated
++routines and procedure-pointer fields do not contribute to this budget. A name
++beginning with an underscore remains public when its actual visibility is public;
++Python naming conventions are not FreeBASIC visibility rules.
++
++## Declared instance fields
++
++Each canonical source FIELD owned by the type contributes one declaration.
++Array extent, storage size and bitfield width do not change that count. Static
++variables, constants, methods, inherited storage and compiler-generated fields
++do not count. Union alternatives count as declared fields even though they share
++storage. Anonymous promoted fields count under their compiler-defined owner.
++
++The policy includes nested and included declarations. Active macro expansions
++also count; inactive preprocessor branches do not. This adapts an instance-
++attribute budget to FreeBASIC's declared fields. It does not pretend that
++FreeBASIC creates new members through assignments in constructors.
++
++## Source locations and unavailable facts
++
++Validated declaration bindings supply locations, including encoded source and
++included headers. A macro-created type with no physical declaration binding is
++reported at line/column zero with that limitation stated. Names are never used
++to invent ownership or editable locations. Root and included line suppressions
++use decoded source, including UTF-16/32; repeated included findings are deduplicated.
++
++`--no-semantic` deliberately disables compiler-owned budgets. Optional style
++lint remains usable on fragments and when compiler facts are unavailable.
++An explicitly requested public-method budget fails operationally if enabled
++semantic analysis cannot provide validated schema-27 ownership, rather than
++claiming that unavailable members have a count of zero. `--require-semantic`
++provides the common mandatory-facts gate for either budget and cannot be combined
++with `--no-semantic`.
++
++Review the type's purpose before changing its API or layout. A threshold finding
++is not evidence that an external ABI, callback contract or established interface
++can safely be changed. Neither rule offers an automatic fix.
++
++<!-- end of SEMANTIC-DESIGN-BUDGETS.md -->
++
+*** Update File: C:/fblint/fblint.example.toml
+@@
+ max-module-lines = 1000
+ # Compiler-counted direct UDT instance-field limit; zero disables the check.
+ max-instance-fields = 7
++# Direct public callable member limit for FBL-DESIGN-010; zero disables it.
++max-public-methods = 20
+ # Source-defined ancestor limit for FBL-DESIGN-006; zero disables the check.
+ max-ancestors = 7
+ # Name edit distance for compiler-compatible virtual near misses; zero disables.
+*** Add File: C:/fblint/fixtures/instance_fields.bas
++' Project: fb-linter direct instance-field regressions
++' File: instance_fields.bas
++' Purpose: Verify source field identity rather than offset or spelling guesses.
++' Responsibilities: Storage kinds, visibility, runtime and included declarations.
++' This file intentionally does NOT provide the production field-counting logic.
++#Lang "fb"
++#Include Once "instance_fields.bi"
++
++Type RootFields ' EXPECT-FIELDS: 8
++    items(0 To 3) As Integer
++    firstBits : 3 As UInteger
++    secondBits : 3 As UInteger
++    callback As Sub(ByVal value As Integer)
++    payload As String
++Protected:
++    protectedValue As Integer
++Private:
++    firstPrivate As Integer
++    secondPrivate As Integer
++End Type
++
++Type RootMuted ' SUPPRESSED-FIELDS: 8; FB-LINTER: DISABLE-LINE FBL-DESIGN-004 -- deliberate fixture
++    As Integer firstValue, secondValue, thirdValue, fourthValue
++    As Integer fifthValue, sixthValue, seventhValue, eighthValue
++End Type
++
++Dim As RootFields recordValue
++recordValue.items(3) = 42
++recordValue.firstBits = 5
++recordValue.secondBits = 3
++recordValue.payload = "compiler-owned"
++Print recordValue.items(3); ","; recordValue.firstBits; ","; recordValue.secondBits
++
++' end of instance_fields.bas
++
+*** Add File: C:/fblint/fixtures/instance_fields.bi
++' Project: fb-linter direct instance-field regressions
++' File: instance_fields.bi
++' Purpose: Check included, nested, inherited, expanded and overlaid field APIs.
++' Responsibilities: Independent counts and deliberate negative cases.
++' This file intentionally does NOT count bytes or parser-generated storage.
++#Pragma Once
++Namespace FieldBudgetTests
++
++Type IncludedLarge ' EXPECT-FIELDS: 8
++    As Integer firstValue, secondValue, thirdValue, fourthValue
++    As Integer fifthValue, sixthValue, seventhValue, eighthValue
++    Static As Integer staticValue
++    Const fieldLimit = 7
++    Declare Sub reset()
++End Type
++Dim As Integer IncludedLarge.staticValue
++Sub IncludedLarge.reset()
++    firstValue = 0
++End Sub
++
++Type IncludedBoundary ' EXPECT-FIELDS: 7
++    As Integer firstValue, secondValue, thirdValue, fourthValue
++    As Integer fifthValue, sixthValue, seventhValue
++End Type
++
++Type BaseFields Extends Object ' EXPECT-FIELDS: 8
++    As Integer firstValue, secondValue, thirdValue, fourthValue
++    As Integer fifthValue, sixthValue, seventhValue, eighthValue
++End Type
++Type ChildFields Extends BaseFields ' EXPECT-FIELDS: 1
++    ownValue As Integer
++End Type
++Type InheritedOnly Extends BaseFields ' EXPECT-FIELDS: 0
++End Type
++
++Type OuterFields ' EXPECT-FIELDS: 2
++    ownValue As Integer
++    Type NestedFields ' EXPECT-FIELDS: 8
++        As Integer firstValue, secondValue, thirdValue, fourthValue
++        As Integer fifthValue, sixthValue, seventhValue, eighthValue
++    End Type
++    storedNested As NestedFields
++End Type
++
++Union OverlaidFields ' EXPECT-FIELDS: 8
++    As Integer firstValue, secondValue, thirdValue, fourthValue
++    As Integer fifthValue, sixthValue, seventhValue, eighthValue
++End Union
++
++Type AnonymousFields ' EXPECT-FIELDS: 8
++    beforeValue As Integer
++    Union
++        As Integer firstChoice, secondChoice, thirdChoice
++        Type
++            As Integer firstNested, secondNested, thirdNested
++        End Type
++    End Union
++    afterValue As Integer
++End Type
++
++' FB-LINTER: DISABLE-NEXT-LINE FBL-DESIGN-004 -- explicit data-transfer layout
++Type IncludedMuted ' SUPPRESSED-FIELDS: 8
++    As Integer firstValue, secondValue, thirdValue, fourthValue
++    As Integer fifthValue, sixthValue, seventhValue, eighthValue
++End Type
++
++#Macro DeclareFieldApi(typeName)
++    Type typeName
++        As Integer firstValue, secondValue, thirdValue, fourthValue
++        As Integer fifthValue, sixthValue, seventhValue, eighthValue
++    End Type
++#EndMacro
++DeclareFieldApi(ExpandedFields) ' EXPANDED-FIELDS: 8
++
++#If 0
++Type InactiveFields
++    As Integer firstValue, secondValue, thirdValue, fourthValue
++    As Integer fifthValue, sixthValue, seventhValue, eighthValue
++End Type
++#EndIf
++End Namespace
++' end of instance_fields.bi
++
+*** Add File: C:/fblint/fixtures/public_methods.bas
++' Project: fb-linter upstream rule studies
++' File: public_methods.bas
++' Purpose: Exercise actual type ownership and visibility for public API budgets.
++' Responsibilities: Direct/inherited members, accessors, overloads and scaffolding.
++' This file intentionally does NOT infer ownership from qualified source names.
++
++#lang "fb"
++
++#Include Once "public_methods_limits.bi"
++
++Namespace ApiBudgetStudy
++
++Type RootMuted Extends Object ' SUPPRESSED-PUBLIC: 2; FB-LINTER: DISABLE-LINE FBL-DESIGN-010 -- deliberate fixture
++    Declare Sub firstEntry()
++    Declare Sub secondEntry()
++End Type
++
++Type ParentApi Extends Object ' EXPECT-PUBLIC: 2
++    Declare Virtual Sub visible()
++    Declare Sub _alsoPublic()
++    Declare Virtual Destructor()
++Protected:
++    Declare Sub protectedHelper()
++Private:
++    Declare Sub privateHelper()
++End Type
++
++Type ChildApi Extends ParentApi ' EXPECT-PUBLIC: 6
++    Declare Sub visible() Override
++    Declare Static Sub staticEntry()
++    Declare Function choose Overload(ByVal inputValue As Integer) As Integer
++    Declare Function choose Overload(ByVal inputValue As Double) As Integer
++    Declare Property storedValue() As Integer
++    Declare Property storedValue(ByVal inputValue As Integer)
++    Declare Constructor()
++    Declare Destructor()
++    Declare Operator Cast() As Integer
++    callback As Sub(ByVal inputValue As Integer)
++Protected:
++    Declare Sub protectedChild()
++Private:
++    payload As Integer
++    Declare Sub privateChild()
++End Type
++
++' A declaration contributes to the interface even without a body in this root.
++' Non-Object types require actual instance storage; fields are not methods.
++Type DeclaredOnly ' EXPECT-PUBLIC: 2
++    storageToken As Integer
++    Declare Sub firstEntry()
++    Declare Static Sub secondEntry()
++End Type
++
++' Managed fields can generate special routines. They are not declared APIs.
++Type ManagedRecord ' EXPECT-PUBLIC: 0
++    textValue As String
++End Type
++
++Type Container ' EXPECT-PUBLIC: 1
++    storageToken As Integer
++    Type Inner ' EXPECT-PUBLIC: 1
++        storageToken As Integer
++        Declare Sub innerEntry()
++    End Type
++    Declare Sub outerEntry()
++End Type
++
++Sub ParentApi.visible()
++    Print 10
++End Sub
++
++Sub ParentApi._alsoPublic()
++    Print 20
++End Sub
++
++Destructor ParentApi()
++End Destructor
++
++Sub ParentApi.protectedHelper()
++    Print 30
++End Sub
++
++Sub ParentApi.privateHelper()
++    Print 40
++End Sub
++
++Sub ChildApi.visible()
++    Print 11
++End Sub
++
++Sub ChildApi.staticEntry()
++    Print 12
++End Sub
++
++Function ChildApi.choose(ByVal inputValue As Integer) As Integer
++    Return inputValue + 1
++End Function
++
++Function ChildApi.choose(ByVal inputValue As Double) As Integer
++    Return CInt(inputValue) + 2
++End Function
++
++Property ChildApi.storedValue() As Integer
++    Return payload
++End Property
++
++Property ChildApi.storedValue(ByVal inputValue As Integer)
++    payload = inputValue
++End Property
++
++Constructor ChildApi()
++    payload = 0
++    callback = 0
++End Constructor
++
++Destructor ChildApi()
++    payload = 0
++End Destructor
++
++Operator ChildApi.Cast() As Integer
++    Return payload
++End Operator
++
++Sub ChildApi.protectedChild()
++    Print 50
++End Sub
++
++Sub ChildApi.privateChild()
++    Print 60
++End Sub
++
++Sub Container.Inner.innerEntry()
++    Print 70
++End Sub
++
++Sub Container.outerEntry()
++    Print 80
++End Sub
++
++End Namespace
++
++Dim As ApiBudgetStudy.ChildApi instance
++instance.visible()
++ApiBudgetStudy.ChildApi.staticEntry()
++Print instance.choose(12)
++Print instance.choose(12.0)
++instance.storedValue = 7
++Print instance.storedValue
++Dim As ApiBudgetStudy.ManagedRecord recordValue
++recordValue.textValue = "managed"
++
++' end of public_methods.bas
++
+*** Add File: C:/fblint/fixtures/public_methods.toml
++# Project: fb-linter public API budget regressions
++# File: public_methods.toml
++# Purpose: Check configuration loading and explicit command-line precedence.
++[tool.fblint]
++max-public-methods = 21
++# end of public_methods.toml
++
+*** Add File: C:/fblint/fixtures/public_methods_limits.bi
++' Project: fb-linter public API budget regressions
++' File: public_methods_limits.bi
++' Purpose: Check the default limit and distinguish direct from inherited APIs.
++' Responsibilities: Independent 20/21 boundaries and expanded/inactive types.
++' This file intentionally does NOT supply production method-counting logic.
++
++#Pragma Once
++
++Namespace PublicBudgetLimits
++
++' FB-LINTER: DISABLE-NEXT-LINE FBL-DESIGN-010 -- deliberately retained public interface
++Type IncludedMuted Extends Object ' SUPPRESSED-PUBLIC: 2
++    Declare Sub firstEntry()
++    Declare Static Sub secondEntry()
++End Type
++
++Type OverDefault Extends Object ' EXPECT-PUBLIC: 21
++    Declare Sub entry01()
++    Declare Sub entry02()
++    Declare Sub entry03()
++    Declare Sub entry04()
++    Declare Sub entry05()
++    Declare Sub entry06()
++    Declare Sub entry07()
++    Declare Sub entry08()
++    Declare Sub entry09()
++    Declare Sub entry10()
++    Declare Sub entry11()
++    Declare Sub entry12()
++    Declare Sub entry13()
++    Declare Sub entry14()
++    Declare Sub entry15()
++    Declare Sub entry16()
++    Declare Sub entry17()
++    Declare Sub entry18()
++    Declare Sub entry19()
++    Declare Sub entry20()
++    Declare Sub entry21()
++End Type
++
++Type AtDefault Extends Object ' EXPECT-PUBLIC: 20
++    Declare Sub entry01()
++    Declare Sub entry02()
++    Declare Sub entry03()
++    Declare Sub entry04()
++    Declare Sub entry05()
++    Declare Sub entry06()
++    Declare Sub entry07()
++    Declare Sub entry08()
++    Declare Sub entry09()
++    Declare Sub entry10()
++    Declare Sub entry11()
++    Declare Sub entry12()
++    Declare Sub entry13()
++    Declare Sub entry14()
++    Declare Sub entry15()
++    Declare Sub entry16()
++    Declare Sub entry17()
++    Declare Sub entry18()
++    Declare Sub entry19()
++    Declare Sub entry20()
++End Type
++
++Type InheritedOnly Extends OverDefault ' EXPECT-PUBLIC: 0
++End Type
++
++#Macro DeclareExpandedApi(typeName)
++    Type typeName Extends Object
++        Declare Sub firstEntry()
++        Declare Static Sub secondEntry()
++    End Type
++#EndMacro
++
++DeclareExpandedApi(ExpandedApi) ' EXPANDED-PUBLIC: 2
++
++#If 0
++Type InactiveApi Extends Object
++    Declare Sub firstEntry()
++    Declare Sub secondEntry()
++    Declare Sub thirdEntry()
++End Type
++#EndIf
++
++End Namespace
++
++' end of public_methods_limits.bi
++
+*** Add File: C:/fblint/fixtures/public_methods_second.bas
++' Project: fb-linter public API budget regressions
++' File: public_methods_second.bas
++' Purpose: Re-open one header through another independent root module.
++' Responsibilities: Verify included declaration deduplication and suppression reset.
++' This file intentionally does NOT duplicate the header's type definitions.
++#Include Once "public_methods_limits.bi"
++' end of public_methods_second.bas
++
+*** Update File: C:/fblint/fixtures/test_too_many_instance_fields.bas
+@@
+ ' Responsibilities:
+ '
+ '     - report a type above the configured field threshold
+-'     - keep methods, static members, unions, and nested aggregates safe
++'     - exclude methods/static storage and count declared union alternatives
+ '
+ ' This file intentionally does NOT contain:
+ '
+ '     - a claim that large types are always poorly designed
+-'     - inherited-field or union-alternative counting
++'     - inherited-field or byte-layout counting
+ '
+ #lang "fb"
+ 
+@@
+     FirstValue = 0
+ End Sub
+ 
+-Type ContainsAnonymousUnion
++Type ContainsAnonymousUnion ' EXPECT: FBL-DESIGN-004; OVER-EIGHT: FBL-DESIGN-004
+     BeforeUnion As Integer
+     Union
+         FirstChoice As Integer
+@@
+     SixthAfterUnion As Integer
+ End Type
+ 
+-Union OverlaidChoices
++Union OverlaidChoices ' EXPECT: FBL-DESIGN-004
+     FirstChoice As Integer
+     SecondChoice As Integer
+     ThirdChoice As Integer
+*** Update File: C:/fblint/generate_rule_catalog.ps1
+@@
+         'FBL-DESIGN-001' { return 'Compiler-counted local variables and constants exceed the configured limit; parameters, fields, module symbols, and compiler temporaries are excluded.' }
+         'FBL-DESIGN-002' { return 'Compiler-confirmed Boolean operands in a simple If or ElseIf condition exceed the configured limit; nested, continued, overloaded, and ambiguous conditions are skipped.' }
+         'FBL-DESIGN-003' { return 'Physical source lines in a FreeBASIC module exceed the configured limit; only .bas and .bi files are checked, and zero disables the check.' }
+-        'FBL-DESIGN-004' { return 'Compiler-counted direct instance fields exceed the configured limit; methods and static members are excluded, while unions, nested aggregates, overlapping zero-offset fields, and incomplete semantic models are skipped.' }
++        'FBL-DESIGN-004' { return 'Opt-in compiler-owned direct declared instance-field budget (default 7; zero disables). Schema 27 includes nested/included types, union alternatives and expanded declarations. Arrays/bitfields count once; static, inherited and generated storage do not count. No layout guesses or automatic rewrite.' }
+         'FBL-DESIGN-005' { return 'Compiler-owned explicit procedure-exit count exceeds max-returns (default 6; zero reports any exit). Schema 27 uses accepted statements, effective GOSUB policy and actual branch targets, including expansions, methods and selected preprocessing. Loop/GOSUB returns and implicit fallthrough do not count; older transports retain conservative source tracking.' }
+         'FBL-DESIGN-008' { return 'Compiler-owned routine statement count exceeds max-statements (default 50; zero disables). Accepted declarations, operations, control headers, Case/ElseIf clauses and written routine exits count once. Closers, labels, Else separators, aggregate members and assembly lines do not count. This is not a lowered-node or physical-line metric.' }
+         'FBL-DESIGN-009' { return 'Style or opt-in: compiler-owned routine branches exceed max-branches (default 12; zero reports any branch). If/ElseIf/Else arms, Case clauses and For/Do/While loops count once, including inline and expanded forms. Short-circuit expressions, helper jumps and destructor loops do not count. Not CFG or cognitive complexity; no source-only fallback.' }
++        'FBL-DESIGN-010' { return 'Style or opt-in: canonical direct public methods exceed max-public-methods (default 20; zero disables). Uses schema 27 type ownership and visibility. Ordinary/static methods, overloads and property accessors count as distinct entries; inherited APIs, private/protected members, special routines and procedure-pointer fields do not. Missing physical declaration sites are reported as unlocated. No automatic API rewrite.' }
+         'FBL114' { return 'Compiler-owned routine control-block nesting exceeds max-nesting. Schema 27 includes expanded/selected source, methods, inline and continued forms; ElseIf/Case siblings add no level. Zero disables the check; older transports retain conservative source tracking. Not cognitive or CFG complexity.' }
+         'FBL-ERR-009' { return 'Status or error result from a direct fallible-function or gfxlib input-device call is ignored.' }
+-        'FBL-DATA-001' { return 'A parameter in a private module-level routine is neither read nor written.' }
++        'FBL-DATA-001' { return 'A caller-supplied parameter has no compiler-bound source or AST use; required interfaces are retained.' }
+         'FBL-DATA-002' { return 'A private module-level constant is not referenced in the analyzed translation unit.' }
+         'FBL-DATA-003' { return 'A private module procedure has no non-recursive compiler-resolved use in the analyzed translation unit.' }
+         'FBL-DATA-004' { return 'A compiler-confirmed ByVal parameter is assigned; only the callee''s local copy changes.' }
+*** Update File: C:/fblint/generate_upstream_rule_inventory.ps1
+@@
+ Add-ReviewedUpstreamDisposition 'Ruff' 'SIM300' 'mapped' -RefreshDisposition `
+     -FblintRule 'FBL-BOOL-028' -Rationale 'Ruleset 2026.10.050 implements an explicitly selected constant-right convention from schema-27 EX parser operand order, E built-in identity and compiler constants. All six comparison operators, named and folded constants, integer/Boolean/floating/string values, runtime calls, continuations, included bodies, selected targets and proved compiler preprocessing are covered. Compiler-reversed AST operands do not change source order. Two constants, variable-left comparisons and overloads stay quiet. Original sites, six encodings, Windows/Linux and win32/win64/Linux models, suppressions and one-evaluation native behavior are tested. No capitalization guess, automatic operand swap or FBC change. FreeBASIC constant declarations replace Python uppercase-name likelihood.'
+ 
++# Rulesets .053-.055: keep implementation-backed reviews when the catalogs
++# are refreshed. Coverage explanations remain language-specific; a partial
++# policy is not promoted just because another catalog has a similar title.
++Add-ReviewedUpstreamDisposition 'clang-tidy' 'readability-redundant-nested-if' 'partial' -RefreshDisposition `
++    -FblintRule 'FBL-BOOL-022,FBL-BOOL-033' `
++    -Rationale 'Ruleset 2026.10.053 uses accepted ST/STE and BLK/BEND ownership for a sole nested scalar If, including inline forms, last ElseIf arms, longer chains, calls, includes, continued and mapped sites, and same-compiler typed macro replay. Advice preserves independent numeric/pointer truth normalization, order and body scopes; actual destructor and managed-string cleanup prevent unsafe outer-temporary merging. Other actions, declarations, labels, wrapper scopes and alternatives are not claims. Native values/traces and damaged receipts are tested. UDT condition conversions still require a separate selected-cast proof, so this broader mapping remains partial. No autofix or FBC change.'
++Add-ReviewedUpstreamDisposition 'Clippy' 'collapsible_else_if' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-BOOL-034' `
++    -Rationale 'Ruleset 2026.10.053 implements the useful FreeBASIC ElseIf analogue for an Else containing exactly one actual nested If. Accepted structured/inline arm ownership retains nested alternatives, comments, declarations inside their original body scopes and condition conversions. Other actions, outer declarations, labels and explicit wrapper scopes prevent the claim. Includes, continuations, mapped sites, renamed bindings and proved macro arms use original physical reporting sites. Native values/order and actual UDT Integer-cast selection, six encodings, Windows/Linux models, suppressions and damaged receipts are tested. This is an independent opt-in style policy, not an automatic rewrite or FBC change.'
++Add-ReviewedUpstreamDisposition 'Clippy' 'collapsible_if' 'partial' -RefreshDisposition `
++    -FblintRule 'FBL-BOOL-033' `
++    -Rationale 'Ruleset 2026.10.053 uses accepted ST/STE and BLK/BEND ownership for a sole nested scalar If, including inline forms, last ElseIf arms, longer chains, calls, includes, continued and mapped sites, and same-compiler typed macro replay. Advice preserves independent numeric/pointer truth normalization, order and body scopes; actual destructor and managed-string cleanup prevent unsafe outer-temporary merging. Other actions, declarations, labels, wrapper scopes and alternatives are not claims. Native values/traces and damaged receipts are tested. UDT condition conversions still require a separate selected-cast proof, so this broader mapping remains partial. No autofix or FBC change.'
++Add-ReviewedUpstreamDisposition 'Pylint' 'R0902' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-DESIGN-004' `
++    -Rationale 'Ruleset 2026.10.055 implements the useful FreeBASIC declared instance-field budget from canonical schema-27 T field class, source origin and exact UDT ownership. Default 7; zero disables; style/selection and existing CLI/TOML configuration. Arrays and bitfields count once; static members, constants, methods, inherited and generated storage do not. Included/nested types, promoted anonymous fields, union alternatives, expanded/inactive declarations and exact binding sites are covered without source-structure or byte-offset guesses. Thresholds, visibility, root/header suppressions, six encodings, native Windows execution and Linux frontend models are tested. Missing declaration sites are unlocated; no layout/API rewrite. This language adaptation counts declared fields, since FreeBASIC does not create Python attributes by assigning them in constructors.'
++Add-ReviewedUpstreamDisposition 'Pylint' 'R0904' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-DESIGN-010' `
++    -Rationale 'Ruleset 2026.10.055 implements the useful FreeBASIC direct public callable API budget from final canonical schema-27 T/G owner, origin, visibility and procedure-kind facts. Default 20, zero disables, CLI/TOML settings, style or explicit selection. Static/instance methods, overloads and property accessors count separately; inherited/private/protected members, constructors, destructors, operators, generated routines and procedure-pointer fields do not. FreeBASIC underscore names remain public unless actual visibility says otherwise. Thresholds, prototypes/bodies, nested types, inactive/expanded declarations, includes, deduplication, root/header suppressions and six encodings are tested with native Windows execution and Linux frontend models. Missing physical declaration sites are honestly unlocated, not inferred from names; no API rewrite or FBC rebuild.'
++Add-ReviewedUpstreamDisposition 'Pylint' 'R5501' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-BOOL-034' `
++    -Rationale 'Ruleset 2026.10.053 implements the useful FreeBASIC ElseIf analogue for an Else containing exactly one actual nested If. Accepted structured/inline arm ownership retains nested alternatives, comments, declarations inside their original body scopes and condition conversions. Other actions, outer declarations, labels and explicit wrapper scopes prevent the claim. Includes, continuations, mapped sites, renamed bindings and proved macro arms use original physical reporting sites. Native values/order and actual UDT Integer-cast selection, six encodings, Windows/Linux models, suppressions and damaged receipts are tested. This is an independent opt-in style policy, not an automatic rewrite or FBC change.'
++Add-ReviewedUpstreamDisposition 'Pylint' 'W0613' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-DATA-001' `
++    -Rationale 'Ruleset 2026.10.054 replaces the private-routine source approximation with accepted schema-27 G formal/body-variable IDs plus compiler B and AST references. Ordinary module/namespace routines, constructors and properties are included; visibility and calling convention do not substitute for actual use. Writes, unevaluated queries and macro expansions count. Ignored-name regex uses the actual body name. Empty stubs, synthetic routines, opaque assembly, extern/export/aliases, virtual/abstract/overriding interfaces and actual procedure-address escapes are excluded. Physical DCL/LOC/SRC/FILE sites preserve renamed prototypes, includes, six encodings and #Line mappings; macro-only names use an explicitly limited body anchor. Damaged identities fail non-cleanly. Windows/Linux models, QB/fblite, native execution and suppression/failure controls are tested. This is opt-in translation-unit advice with no parameter-removal fix; external string registrations and separate translation units are not inferred. FBC is unchanged.'
++Add-ReviewedUpstreamDisposition 'Rubberduck' 'ParameterNotUsed' 'partial' -RefreshDisposition `
++    -FblintRule 'FBL-DATA-001' `
++    -Rationale 'Ruleset 2026.10.054 now supplies genuine translation-unit parameter reference evidence, shared with FBL-DATA-001: canonical formal/body-variable IDs, source and AST uses, renamed definitions, actual override/virtual/external/callback exclusions, ignored-name policy and compiler-owned physical reporting sites. This improves ordinary procedure/member coverage, but Rubberduck also aggregates known event/interface implementations using project-wide reference context. That aggregation and external string-based registration are not supplied by this rule, so this broader mapping remains partial. No parameter-removal fix or FBC change.'
++Add-ReviewedUpstreamDisposition 'Ruff' 'ARG001' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-DATA-001' `
++    -Rationale 'Ruleset 2026.10.054 replaces the private-routine source approximation with accepted schema-27 G formal/body-variable IDs plus compiler B and AST references. Ordinary module/namespace routines, constructors and properties are included; visibility and calling convention do not substitute for actual use. Writes, unevaluated queries and macro expansions count. Ignored-name regex uses the actual body name. Empty stubs, synthetic routines, opaque assembly, extern/export/aliases, virtual/abstract/overriding interfaces and actual procedure-address escapes are excluded. Physical DCL/LOC/SRC/FILE sites preserve renamed prototypes, includes, six encodings and #Line mappings; macro-only names use an explicitly limited body anchor. Damaged identities fail non-cleanly. Windows/Linux models, QB/fblite, native execution and suppression/failure controls are tested. This is opt-in translation-unit advice with no parameter-removal fix; external string registrations and separate translation units are not inferred. FBC is unchanged.'
++Add-ReviewedUpstreamDisposition 'Ruff' 'ARG002' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-DATA-001' `
++    -Rationale 'Ruleset 2026.10.054 applies compiler-owned unused-argument evidence to caller-supplied instance-method, property and constructor slots, not the hidden receiver. Renamed member prototypes retain exact formal/body-variable IDs. Nonempty bodies must have no bound source or AST use of the slot; writes, queries and macros count. Actual virtual/abstract/override and callback-address contracts are exempt, as are external bindings, synthetic routines and opaque assembly. The ignored-name pattern, physical mapped sites, includes, encodings, target models, suppressions and corrupted identities are independently tested. No signature rewrite or project-wide callback inference is offered. FBC is unchanged.'
++Add-ReviewedUpstreamDisposition 'Ruff' 'ARG003' 'not applicable' -RefreshDisposition `
++    -FblintRule '' `
++    -Rationale 'FreeBASIC TYPE methods have either an instance receiver or no receiver (Static). They do not have Python class-object-bound methods or an implicit cls parameter. That distinct ARG003 language construct is not applicable; the meaningful instance/static argument checks are implemented independently under ARG002/ARG004 by FBL-DATA-001. This row is not counted as another implemented diagnostic.'
++Add-ReviewedUpstreamDisposition 'Ruff' 'ARG004' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-DATA-001' `
++    -Rationale 'Ruleset 2026.10.054 applies accepted compiler formal/body-variable and reference facts to ordinary static TYPE methods. There is no synthetic receiver parameter to count. Source bindings and AST uses decide each actual slot independently of its name, calling convention or visibility. Actual callback-address escapes and external interfaces are preserved; ignored-name policy, empty/opaque/synthetic bodies and damaged evidence are tested. Definition-parameter and mapped physical sites are used, including renamed prototypes and includes. This is opt-in advice, with no automatic parameter or call-site removal and no separate-translation-unit/string-registration inference. FBC is unchanged.'
++Add-ReviewedUpstreamDisposition 'Ruff' 'PLR0904' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-DESIGN-010' `
++    -Rationale 'Ruleset 2026.10.055 implements the useful FreeBASIC direct public callable API budget from final canonical schema-27 T/G owner, origin, visibility and procedure-kind facts. Default 20, zero disables, CLI/TOML settings, style or explicit selection. Static/instance methods, overloads and property accessors count separately; inherited/private/protected members, constructors, destructors, operators, generated routines and procedure-pointer fields do not. FreeBASIC underscore names remain public unless actual visibility says otherwise. Thresholds, prototypes/bodies, nested types, inactive/expanded declarations, includes, deduplication, root/header suppressions and six encodings are tested with native Windows execution and Linux frontend models. Missing physical declaration sites are honestly unlocated, not inferred from names; no API rewrite or FBC rebuild.'
++Add-ReviewedUpstreamDisposition 'Ruff' 'PLR5501' 'mapped' -RefreshDisposition `
++    -FblintRule 'FBL-BOOL-034' `
++    -Rationale 'Ruleset 2026.10.053 implements the useful FreeBASIC ElseIf analogue for an Else containing exactly one actual nested If. Accepted structured/inline arm ownership retains nested alternatives, comments, declarations inside their original body scopes and condition conversions. Other actions, outer declarations, labels and explicit wrapper scopes prevent the claim. Includes, continuations, mapped sites, renamed bindings and proved macro arms use original physical reporting sites. Native values/order and actual UDT Integer-cast selection, six encodings, Windows/Linux models, suppressions and damaged receipts are tested. This is an independent opt-in style policy, not an automatic rewrite or FBC change.'
++Add-ReviewedUpstreamDisposition 'Ruff' 'SIM102' 'partial' -RefreshDisposition `
++    -FblintRule 'FBL-BOOL-033' `
++    -Rationale 'Ruleset 2026.10.053 uses accepted ST/STE and BLK/BEND ownership for a sole nested scalar If, including inline forms, last ElseIf arms, longer chains, calls, includes, continued and mapped sites, and same-compiler typed macro replay. Advice preserves independent numeric/pointer truth normalization, order and body scopes; actual destructor and managed-string cleanup prevent unsafe outer-temporary merging. Other actions, declarations, labels, wrapper scopes and alternatives are not claims. Native values/traces and damaged receipts are tested. UDT condition conversions still require a separate selected-cast proof, so this broader mapping remains partial. No autofix or FBC change.'
++
+ foreach ($row in $inventoryRows) {
+     if ($row.Catalog -eq 'Clippy' -and
+         $row.Group -eq 'deprecated' -and
+*** Update File: C:/fblint/src/fb_linter.bas
+@@
+ Const FBLINT_SEVERITY_ERROR As Integer = 2
+ 
+ Const FBLINT_VERSION As String = "1.0.0"
+-Const FBLINT_RULESET_VERSION As String = "2026.10.054"
++Const FBLINT_RULESET_VERSION As String = "2026.10.055"
+ Const FBLINT_CONFIG_FILE_NAME As String = "fblint.toml"
+ Const MAX_COPYRIGHT_SCAN_BYTES As Integer = 4096
+ 
+@@
+ Const DEFAULT_MAX_INSTANCE_FIELDS As Integer = 7
+ ' Match Pylint's ancestor limit; compiler-provided roots do not count.
+ Const DEFAULT_MAX_ANCESTORS As Integer = 7
++' Public callable entries, not inherited APIs or compiler-generated helpers.
++Const DEFAULT_MAX_PUBLIC_METHODS As Integer = 20
+ Const DEFAULT_VIRTUAL_NEAR_MISS_DISTANCE As Integer = 1
+ ' FreeBASIC source identifiers have at most 128 characters.
+ Const MAX_VIRTUAL_NEAR_MISS_DISTANCE As Integer = 128
+@@
+     MaxSingleCharNames As Integer
+     MaxInstanceFields As Integer
+     MaxAncestors As Integer
++    MaxPublicMethods As Integer
+     VirtualNearMissDistance As Integer
+     OverrideVisibilityChange As String
+     OverrideCheckDestructors As Integer
+@@
+        SemanticDeclarationPolicyRulesEnabled() OrElse SemanticCopyRulesEnabled() OrElse _
+        SemanticDispatchRulesEnabled() OrElse SemanticLifecycleRulesEnabled() OrElse _
+        SemanticSymbolPolicyRulesEnabled() OrElse SemanticDeclarationBudgetRulesEnabled() OrElse _
++       (Options.HonorSuppressions AndAlso SemanticContractRulesEnabled()) OrElse _
+        RuleIsEnabled("FBL-API-016", "api")) Then
+         If SourceCachePrepareUnicode(RawText, UnicodeLines(), UnicodeLineCount, _
+             UnicodeByteLength, UnicodeError) Then
+@@
+     Options.MaxSingleCharNames = DEFAULT_MAX_SINGLE_CHAR_NAMES
+     Options.MaxInstanceFields = DEFAULT_MAX_INSTANCE_FIELDS
+     Options.MaxAncestors = DEFAULT_MAX_ANCESTORS
++    Options.MaxPublicMethods = DEFAULT_MAX_PUBLIC_METHODS
+     Options.VirtualNearMissDistance = DEFAULT_VIRTUAL_NEAR_MISS_DISTANCE
+     Options.OverrideVisibilityChange = "any"
+     Options.OverrideCheckDestructors = 0
+@@
+              "--max-instance-fields", _
+              "--format", _
+              "--output-file", "--select", "--ignore", "--exclude", _
+-             "--repeatable-include", "--max-ancestors", "--allowed-confusables", _
++             "--repeatable-include", "--max-ancestors", "--max-public-methods", "--allowed-confusables", _
+              "--max-warnings", "--config", "--stdin-filename", _
+              "--fix-type", "--explain"
+             Return -1
+@@
+             Options.MaxAncestors = ParseNonNegativeIntegerOption( _
+                 "config max-ancestors", NumberText)
+ 
++        Case "max-public-methods"
++            Options.MaxPublicMethods = ParseNonNegativeIntegerOption( _
++                "config max-public-methods", Trim(ValueText))
++
+         Case "virtual-near-miss-distance"
+             NumberText = Trim(ValueText)
+             Options.VirtualNearMissDistance = ParseVirtualNearMissDistance( _
+@@
+     Print "max-module-lines="; Options.MaxModuleLines
+     Print "max-instance-fields="; Options.MaxInstanceFields
+     Print "max-ancestors="; Options.MaxAncestors
++    Print "max-public-methods="; Options.MaxPublicMethods
+     Print "virtual-near-miss-distance="; Options.VirtualNearMissDistance
+     Print "override-visibility-change="; Options.OverrideVisibilityChange
+     Print "override-check-destructors="; IIf(Options.OverrideCheckDestructors, "true", "false")
+@@
+             Return "Physical source lines in a FreeBASIC module exceed the configured limit; only .bas and .bi files are checked, and zero disables the check."
+ 
+         Case "FBL-DESIGN-004"
+-            Return "Compiler-counted direct instance fields exceed the configured limit; methods and static members are excluded, while unions, nested aggregates, overlapping zero-offset fields, and incomplete semantic models are skipped."
++            Return "Opt-in: compiler-owned direct declared instance fields exceed --max-instance-fields (default 7; zero disables). Arrays and bitfields count once; methods, static members, inherited and generated storage do not count. Schema 27 includes nested/included types and union alternatives without layout guesses. Missing physical declaration sites are unlocated; older transports retain conservative recovery."
+ 
+         Case "FBL-DESIGN-005"
+             Return "Opt-in explicit procedure-exit count exceeds --max-returns (default 6; zero reports any exit). " + _
+@@
+         Case "FBL-DESIGN-006"
+             Return "Compiler-resolved source-defined ancestors exceed the configured limit; compiler-provided roots are excluded by origin, not spelling. Style or explicit selection enables this check; zero disables it."
+ 
++        Case "FBL-DESIGN-010"
++            Return "Opt-in: compiler-owned direct public methods exceed --max-public-methods (default 20; zero disables). Sub/function methods, static methods, overloads and property accessors count as separate callable entries. Inherited methods, private/protected members, constructors, destructors, operators and procedure-pointer fields do not count. Requires schema 27 ownership; missing declaration sites are reported as unlocated, not guessed."
++
+ 
+         Case "FBL114"
+             Return "Opt-in structured nesting: --max-nesting counts If, For, Do, While, Select, With and Scope levels inside routines. " + _
+@@
+         LTrim(Str(DEFAULT_MAX_INSTANCE_FIELDS)) + "; zero disables the check."
+     Print "    --max-ancestors <n>     Source-defined ancestors per type. Default: " + _
+         LTrim(Str(DEFAULT_MAX_ANCESTORS)) + "; zero disables the check."
++    Print "    --max-public-methods <n>"
++    Print "                             Direct public methods per type. Default: " + _
++        LTrim(Str(DEFAULT_MAX_PUBLIC_METHODS)) + "; zero disables the check."
+     Print "    --virtual-near-miss-distance <n>"
+     Print "                             Name edit distance, 0 to 128. Default: 1; zero disables."
+     Print "    --override-visibility-change <any|widening|narrowing>"
+@@
+                     "--max-ancestors", ValueText)
+                 ArgIndex += 2
+ 
++            Case "--max-public-methods"
++                ValueText = RequiredOptionValue(ArgIndex, _
++                    "--max-public-methods", "a non-negative integer")
++                Options.MaxPublicMethods = ParseNonNegativeIntegerOption( _
++                    "--max-public-methods", ValueText)
++                ArgIndex += 2
++
+             Case "--virtual-near-miss-distance"
+                 ValueText = RequiredOptionValue(ArgIndex, _
+                     "--virtual-near-miss-distance", "an integer from 0 to 128")
+*** Update File: C:/fblint/src/fb_linter_comprehensive_rules.bi
+@@
+     SeenRules() As ComprehensiveRuleSeen, _
+     ByRef SeenRuleCount As Integer)
+ 
++    ' Current canonical contracts include nested/included and union members.
++    ' Keep the old transport's conservative recovery separate, not duplicated.
++    If FblintSemanticSchemaVersion = "27" Then Exit Sub
++
+     Dim As LongInt TypeSymbolId
+     Dim As LongInt InstanceFieldCount
+     Dim As LongInt DeclarationLine
+*** Update File: C:/fblint/src/fb_linter_contract_rules.bi
+@@
+     ReportKey = ComparablePath(ReportPath)
+     If ReportKey = ComparablePath(RootPath) Then
+         ReportPath = RootPath
+-    ElseIf ContractIncludedSuppressed(ReportPath, LineNumber, RuleId) Then
+-        Exit Sub
++        ' The ordinary root scan has already registered its line directives.
++        ' Mark a real match used before the decoded cache hides the finding,
++        ' otherwise --report-unused-suppressions contradicts this result.
++        If FindingIsSuppressed(ReportPath, LineNumber, RuleId) Then Exit Sub
+     End If
++    ' Semantic coordinates refer to decoded source lines, including a wide
++    ' encoded root. The later source-only root pass uses raw lines and cannot
++    ' reliably apply those comments, so use the decoded cache for both paths.
++    If ContractIncludedSuppressed(ReportPath, LineNumber, RuleId) Then Exit Sub
+     ' An included declaration may occur in several independently compiled
+     ' roots. Keep distinct contract messages, but not identical duplicates.
+     For I = 0 To FindingCount - 1
+@@
+ ' -------------------------------------------------------------------------
+ 
+ #Include Once "fb_linter_method_rules.bi"
++#Include Once "fb_linter_public_method_budget.bi"
++#Include Once "fb_linter_instance_field_budget.bi"
+ 
+ Sub RunContractRuleChecks(ByRef FilePath As String)
+     Dim As LongInt SymbolId
+@@
+     Dim As Integer CheckAncestors = PolicyChecks AndAlso RuleIsEnabled("FBL-DESIGN-006", "design")
+     Dim As Integer CheckMethods = DeepChecks AndAlso RuleIsEnabled("FBL-METH-003", "method")
+ 
++    ContractSourceSuppressionCount = 0
++    ReDim ContractSuppressionSources(0 To INITIAL_ARRAY_CAPACITY - 1) As Integer
++    ReDim ContractSourceSuppressions(0 To INITIAL_ARRAY_CAPACITY - 1) As ContractSourceSuppression
++    RunPublicMethodBudgetChecks FilePath
++    RunCanonicalInstanceFieldBudgetChecks FilePath
++
+     If SemanticContractRulesEnabled() = 0 OrElse ContractFactsComplete = 0 OrElse _
+        FblintSemanticAuthoritative = 0 OrElse FblintSemanticAnalyzedFile <> FilePath OrElse _
+        FblintSemanticSchemaHasMetadata(FblintSemanticSchemaVersion) = 0 OrElse _
+        FblintSemanticCompilerVersion <> FBLINT_SEMANTIC_AST_CODES_VERSION Then Exit Sub
+-    ContractSourceSuppressionCount = 0
+-    ReDim ContractSuppressionSources(0 To INITIAL_ARRAY_CAPACITY - 1) As Integer
+-    ReDim ContractSourceSuppressions(0 To INITIAL_ARRAY_CAPACITY - 1) As ContractSourceSuppression
+     If CheckAncestors Then ContractCheckAncestorDepth FilePath
+     If CheckMethods Then MethodCheckShadowing FilePath
+     For SymbolId = 1 To UBound(ContractSymbols)
+*** Add File: C:/fblint/src/fb_linter_instance_field_budget.bi
++' Project: fb-linter compiler-owned design policies
++' File: fb_linter_instance_field_budget.bi
++' Purpose: Measure each source-defined aggregate's direct declared field API.
++' Responsibilities: Canonical field ownership, configured budgets and locations.
++' This file intentionally does NOT estimate layout from source or byte offsets.
++
++#Ifndef FB_LINTER_INSTANCE_FIELD_BUDGET_BI
++#Define FB_LINTER_INSTANCE_FIELD_BUDGET_BI
++
++Sub RunCanonicalInstanceFieldBudgetChecks(ByRef RootPath As String)
++    If (Options.Profile <> "style" AndAlso SelectedRuleCount = 0) OrElse _
++       RuleIsEnabled("FBL-DESIGN-004", "design") = 0 OrElse _
++       Options.MaxInstanceFields = 0 Then Exit Sub
++    If FblintSemanticAuthoritative = 0 OrElse FblintSemanticAnalyzedFile <> RootPath OrElse _
++       FblintSemanticSchemaVersion <> "27" OrElse ContractFactsComplete = 0 Then Exit Sub
++
++    Dim As LongInt SymbolId
++    Dim As LongInt OwnerId
++    Dim As LongInt DeclarationIndex
++    Dim As String MessageText
++    ReDim As LongInt Counts(0 To UBound(ContractSymbols))
++
++    ' A FIELD is an instance member, unlike a static VAR or nested type symbol.
++    ' Final canonical snapshots collapse repeated bindings. Arrays and bitfields
++    ' each contribute one declaration; inherited compiler storage contributes
++    ' none. Union alternatives count as declared members, not allocated bytes.
++    For SymbolId = 1 To UBound(ContractSymbols)
++        With ContractSymbols(SymbolId)
++            If .ClassId <> FBLINT_SEMANTIC_SYMBOL_CLASS_FIELD OrElse _
++               .OriginText <> "source" Then Continue For
++            OwnerId = .OwnerId
++        End With
++        If OwnerId < 1 OrElse OwnerId > UBound(ContractSymbols) Then
++            RecordAnalysisFailure "fb-linter: field ownership unavailable for instance-field budget in " + RootPath
++            Exit Sub
++        End If
++        With ContractSymbols(OwnerId)
++            If .ClassId <> FBLINT_SEMANTIC_SYMBOL_CLASS_STRUCT OrElse _
++               .OriginText <> "source" Then Continue For
++        End With
++        Counts(OwnerId) += 1
++    Next SymbolId
++
++    For OwnerId = 1 To UBound(ContractSymbols)
++        If Counts(OwnerId) <= Options.MaxInstanceFields Then Continue For
++        MessageText = "type has " + LTrim(Str(Counts(OwnerId))) + _
++            " direct instance fields, exceeding the configured limit of " + _
++            LTrim(Str(Options.MaxInstanceFields)) + "."
++        DeclarationIndex = ContractSymbols(OwnerId).FirstDeclaration - 1
++        If DeclarationIndex >= 0 AndAlso DeclarationIndex < ContractDeclarationCount Then
++            ContractReport RootPath, DeclarationIndex, "FBL-DESIGN-004", "design", MessageText
++        Else
++            MessageText += " No physical type-declaration site was exported."
++            ContractReportAt RootPath, RootPath, 0, -1, "FBL-DESIGN-004", "design", MessageText
++        End If
++    Next OwnerId
++End Sub
++
++#EndIf
++' end of fb_linter_instance_field_budget.bi
++
+*** Add File: C:/fblint/src/fb_linter_public_method_budget.bi
++' Project: fb-linter compiler-owned design policies
++' File: fb_linter_public_method_budget.bi
++' Purpose: Measure the direct public callable API of each source-defined type.
++' Responsibilities: Canonical ownership, visibility, budgets and honest locations.
++' This file intentionally does NOT infer ownership from names or count inheritance.
++
++#Ifndef FB_LINTER_PUBLIC_METHOD_BUDGET_BI
++#Define FB_LINTER_PUBLIC_METHOD_BUDGET_BI
++
++' -------------------------------------------------------------------------
++' Direct callable API budget
++' -------------------------------------------------------------------------
++
++Sub RunPublicMethodBudgetChecks(ByRef RootPath As String)
++    If (Options.Profile <> "style" AndAlso SelectedRuleCount = 0) OrElse _
++       RuleIsEnabled("FBL-DESIGN-010", "design") = 0 OrElse _
++       Options.MaxPublicMethods = 0 Then Exit Sub
++    If Options.SemanticAnalysis = 0 Then Exit Sub
++
++    ' Older exports can leave a real method's parent at zero. That is not
++    ' proof that the type has no methods. Fail the requested analysis instead
++    ' of inventing ownership from a qualified source or mangled linker name.
++    If FblintSemanticAuthoritative = 0 OrElse FblintSemanticAnalyzedFile <> RootPath OrElse _
++       FblintSemanticSchemaVersion <> "27" OrElse ContractFactsComplete = 0 Then
++        ' Optional style lint still works on fragments and without a compiler.
++        ' An explicitly selected budget must not pretend missing facts are zero.
++        If SelectedRuleCount > 0 Then _
++            RecordAnalysisFailure "fb-linter: public-method budgets require validated schema 27 ownership for " + RootPath
++        Exit Sub
++    End If
++
++    Dim As LongInt SymbolId
++    Dim As LongInt OwnerId
++    Dim As LongInt DeclarationIndex
++    Dim As String MessageText
++    ReDim As LongInt Counts(0 To UBound(ContractSymbols))
++
++    ' CaptureSemanticContracts retains only the final canonical T snapshot
++    ' for each ID. Prototype/body observations therefore count once, while
++    ' overloads and getter/setter procedures retain their distinct IDs.
++    For SymbolId = 1 To UBound(ContractSymbols)
++        With ContractSymbols(SymbolId)
++            If .ClassId <> FBLINT_SEMANTIC_SYMBOL_CLASS_PROC OrElse _
++               .OriginText <> "source" OrElse .VisibilityText <> "public" Then Continue For
++            Select Case .ProcedureKind
++            Case "sub", "function", "property-get", "property-set"
++            Case Else
++                Continue For
++            End Select
++            OwnerId = .OwnerId
++            ' G identifies an actual receiver without interpreting raw compiler
++            ' attribute bits. Structural metadata does not depend on AST codes.
++            If .ReceiverParameterId > 0 AndAlso _
++               (OwnerId < 1 OrElse OwnerId > UBound(ContractSymbols)) Then
++                RecordAnalysisFailure "fb-linter: method ownership unavailable for public-method budget in " + RootPath
++                Exit Sub
++            End If
++        End With
++        If OwnerId < 1 OrElse OwnerId > UBound(ContractSymbols) Then Continue For
++        With ContractSymbols(OwnerId)
++            If .ClassId <> FBLINT_SEMANTIC_SYMBOL_CLASS_STRUCT OrElse _
++               .OriginText <> "source" Then Continue For
++        End With
++        Counts(OwnerId) += 1
++    Next SymbolId
++
++    For OwnerId = 1 To UBound(ContractSymbols)
++        If Counts(OwnerId) <= Options.MaxPublicMethods Then Continue For
++        MessageText = "type " + ContractSymbols(OwnerId).NameText + " has " + _
++            LTrim(Str(Counts(OwnerId))) + " direct public methods, exceeding the configured limit of " + _
++            LTrim(Str(Options.MaxPublicMethods)) + "; consider a smaller public API."
++        DeclarationIndex = ContractSymbols(OwnerId).FirstDeclaration - 1
++        If DeclarationIndex >= 0 AndAlso DeclarationIndex < ContractDeclarationCount Then
++            ' B declaration spans were validated by the compiler reader. Do
++            ' not reparse a physical name: expansions and encoded prefixes can
++            ' differ from the final symbol spelling without changing identity.
++            ContractReport RootPath, DeclarationIndex, "FBL-DESIGN-010", "design", MessageText
++        Else
++            MessageText += " No physical type-declaration site was exported."
++            ContractReportAt RootPath, RootPath, 0, -1, "FBL-DESIGN-010", "design", MessageText
++        End If
++    Next OwnerId
++End Sub
++
++#EndIf
++' end of fb_linter_public_method_budget.bi
++
+*** Update File: C:/fblint/src/fb_linter_rule_catalog.bi
+@@
+ #Ifndef FB_LINTER_RULE_CATALOG_BI
+ #Define FB_LINTER_RULE_CATALOG_BI
+ 
+-Const FBLINT_RULE_CATALOG_COUNT As Integer = 539
++Const FBLINT_RULE_CATALOG_COUNT As Integer = 540
+ Const FBLINT_RULE_CATALOG As String = _
+     "FBL001|" + _
+     "FBL002|" + _
+@@
+     "FBL-DESIGN-007|" + _
+     "FBL-DESIGN-008|" + _
+     "FBL-DESIGN-009|" + _
++    "FBL-DESIGN-010|" + _
+     "FBL-DOC-BIN-001|" + _
+     "FBL-DOC-BIN-002|" + _
+     "FBL-DOC-BIN-003|" + _
+*** Update File: C:/fblint/src/fb_linter_semantic_contracts.bi
+@@
+            RuleIsEnabled("FBL-API-016", "api") OrElse _
+            RuleIsEnabled("FBL-DECL-028", "decl") OrElse _
+            RuleIsEnabled("FBL-METH-002", "method") OrElse _
++           RuleIsEnabled("FBL-DESIGN-004", "design") OrElse _
+            RuleIsEnabled("FBL-DESIGN-006", "design") OrElse _
++           RuleIsEnabled("FBL-DESIGN-010", "design") OrElse _
+            RuleIsEnabled("FBL-ENUM-003", "enum") Then Return -1
+     End If
+     If SelectedRuleCount > 0 AndAlso RuleIsEnabled("FBL-ENUM-002", "enum") Then Return -1
+*** Update File: C:/fblint/test_all.ps1
+@@
+ $expectedCompilerHash = (Get-FileHash -LiteralPath $CompilerPath -Algorithm SHA256).Hash
+ $expectedLinkCompilerHash = (Get-FileHash -LiteralPath $LinkCompilerPath -Algorithm SHA256).Hash
+ $suites = @('proposed_rules','recurring_rules','string_literal_rules','call_argument_rules',
+-    'boolean_algebra','conditional_results','branch_structure','contract_rules','member_contract_rules','enum_rules','ancestor_depth_rules','include_identity_rules',
++    'public_method_budget','instance_field_budget','boolean_algebra','conditional_results','branch_structure','contract_rules','member_contract_rules','enum_rules','ancestor_depth_rules','include_identity_rules',
+     'semantic_status','semantic_metadata','semantic_schema27','semantic_concurrency','product_cli','fix_rules','footer_rules','let_rules','c_format_rules','constant_rules','arithmetic_rules','case_rules','source_unicode_rules','bidi_rules','assignment_rules','assignment_sequences','confusable_rules','conversion_rules','logical_rules','method_rules','declaration_policy','copy_rules','dispatch_rules','lifecycle_rules','symbol_policy','declaration_budgets','unused_arguments','construct_metrics','statement_metrics','secondary_semantic_query','branch_metrics','empty_body_rules','control_transfer_rules','reachability_rules','boolean_rules','comparison_rules')
+ foreach ($suite in $suites) {
+     $scriptPath = Join-Path $PSScriptRoot ("test_$suite.ps1")
+*** Add File: C:/fblint/test_instance_field_budget.ps1
++<#
++    Project: fb-linter regression tests
++    File: test_instance_field_budget.ps1
++    Purpose: Verify compiler-owned direct instance-field budgets.
++    Responsibilities: Counts, physical locations, encodings and real execution.
++    This file intentionally does NOT derive production ownership from source.
++#>
++param(
++    [string]$LinterPath = (Join-Path $PSScriptRoot 'fb_linter.exe'),
++    [string]$CompilerPath = 'C:\FreeBASIC\fbc.exe',
++    [string]$LinkCompilerPath = 'C:\FreeBASIC\fbc64.exe'
++)
++$ErrorActionPreference = 'Stop'
++$fixtureRoot = Join-Path $PSScriptRoot 'fixtures'
++$sourcePath = Join-Path $fixtureRoot 'instance_fields.bas'
++$headerPath = Join-Path $fixtureRoot 'instance_fields.bi'
++$expected = @()
++$caseCount = 0
++foreach ($fixture in @($sourcePath,$headerPath)) {
++    $lines = @(Get-Content -LiteralPath $fixture)
++    for ($index = 0; $index -lt $lines.Count; $index++) {
++        $declaration = [regex]::Match($lines[$index], '^\s*(?:Type|Union)\s+([A-Za-z_][A-Za-z_0-9]*).*(EXPECT|SUPPRESSED)-FIELDS:\s*([0-9]+)')
++        if ($declaration.Success) {
++            $expected += [pscustomobject]@{
++                Type=$declaration.Groups[1].Value
++                Count=[int]$declaration.Groups[3].Value
++                Suppressed=$declaration.Groups[2].Value -eq 'SUPPRESSED'
++                Path=$fixture;Line=$index+1;Column=$declaration.Groups[1].Index+1
++            }
++        }
++    }
++}
++if ($expected.Count -ne 12) { throw 'Missing independent instance-field expectations.' }
++$pins = @($PSCommandPath,$sourcePath,$headerPath,$LinterPath,$CompilerPath,$LinkCompilerPath) |
++    ForEach-Object { [pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath $_).Hash} }
++if ((Get-PSDrive -Name C).Free -lt 10GB -or (Get-PSDrive -Name E).Free -lt 5GB) { throw 'Insufficient test headroom.' }
++$scratch = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('fblint-field-budget-' + [guid]::NewGuid().ToString('N')))
++
++function Invoke-FieldCase([string]$CaseName, [int]$Limit, [string]$Target='windows',
++    [string]$Profile='strict', [bool]$Select=$true, [string[]]$Extra=@(), [string]$InputPath=$sourcePath) {
++    $csv = Join-Path $scratch.FullName ($CaseName + '.csv')
++    $arguments = @('--no-config','--quiet','--honor-suppressions','--profile',$Profile,'--target',$Target,
++        '--compiler',$CompilerPath,'--csv',$csv,'--max-instance-fields',[string]$Limit)
++    if ($Select) { $arguments += @('--select','FBL-DESIGN-004') }
++    if ($Limit -gt 0) { $arguments += '--require-semantic' }
++    $output = & $LinterPath @arguments @Extra $InputPath 2>&1 | Out-String
++    $nativeExit = $LASTEXITCODE
++    if ($nativeExit -ne 0) { throw ($CaseName + ' exit ' + $nativeExit + ': ' + $output) }
++    $findings = @(Import-Csv -LiteralPath $csv | Where-Object rule -eq 'FBL-DESIGN-004')
++    if ($Extra -contains '--report-unused-suppressions' -and
++        @(Import-Csv -LiteralPath $csv | Where-Object rule -eq 'FBL-DOC-SUP-004').Count -ne 0) {
++        throw ($CaseName + ': an effective field suppression was reported unused.')
++    }
++    $wanted = @()
++    if ($Limit -gt 0 -and ($Select -or $Profile -eq 'style')) {
++        $wanted = @($expected | Where-Object { $_.Count -gt $Limit -and (-not $_.Suppressed -or $Extra -contains '--no-suppressions') })
++    }
++    $expandedCount = 0
++    if ($Limit -gt 0 -and $Limit -lt 8 -and ($Select -or $Profile -eq 'style')) { $expandedCount = 1 }
++    if ($findings.Count -ne $wanted.Count + $expandedCount) {
++        throw ($CaseName + ': incorrect diagnostic count: ' + ($findings | Out-String) + $output)
++    }
++    foreach ($fact in $wanted) {
++        $matching = @($findings | Where-Object {
++            [int]$_.line -eq $fact.Line -and [int]$_.column -eq $fact.Column -and
++            (Split-Path -Leaf $_.path) -eq (Split-Path -Leaf $fact.Path)
++        })
++        if ($matching.Count -ne 1 -or $matching[0].message -notmatch ('^type has ' + $fact.Count + ' direct instance fields,')) {
++            throw ($CaseName + ': wrong compiler-owned count/location for ' + $fact.Type)
++        }
++    }
++    if ($expandedCount -eq 1) {
++        $expanded = @($findings | Where-Object { [int]$_.line -eq 0 })
++        if ($expanded.Count -ne 1 -or [int]$expanded[0].column -ne 0 -or
++            $expanded[0].message -notmatch '^type has 8 direct instance fields,') { throw 'Expanded field API was guessed or lost.' }
++    }
++    Write-Output ('Field budget case passed: ' + $CaseName)
++    $script:caseCount++
++}
++
++try {
++    $rootText = [IO.File]::ReadAllText($sourcePath)
++    $encodings = [ordered]@{
++        utf16le=[Text.UnicodeEncoding]::new($false,$true)
++        utf8bom=[Text.UTF8Encoding]::new($true)
++        utf16be=[Text.UnicodeEncoding]::new($true,$true)
++        utf32le=[Text.UTF32Encoding]::new($false,$true)
++        utf32be=[Text.UTF32Encoding]::new($true,$true)
++    }
++    foreach ($encoding in $encodings.GetEnumerator()) {
++        $encodedPath = Join-Path $scratch.FullName 'instance_fields.bas'
++        [IO.File]::WriteAllText($encodedPath,$rootText,$encoding.Value)
++        Copy-Item -LiteralPath $headerPath -Destination (Join-Path $scratch.FullName 'instance_fields.bi') -Force
++        Invoke-FieldCase ('encoding-' + $encoding.Key) 7 'windows' 'strict' $true @() $encodedPath
++    }
++    Invoke-FieldCase 'default-seven' 7
++    Invoke-FieldCase 'exact-eight' 8
++    Invoke-FieldCase 'low-limit' 1
++    Invoke-FieldCase 'zero-disable' 0
++    Invoke-FieldCase 'strict-not-selected' 7 'windows' 'strict' $false
++    Invoke-FieldCase 'style-enabled' 7 'windows' 'style' $false
++    Invoke-FieldCase 'linux-front-end' 7 'linux'
++    Invoke-FieldCase 'without-suppressions' 7 'windows' 'strict' $true @('--no-suppressions')
++    Invoke-FieldCase 'suppression-is-used' 7 'windows' 'strict' $true @(
++        '--report-unused-suppressions','--select','FBL-DESIGN-004,FBL-DOC-SUP-004')
++    $settings = & $LinterPath --no-config --show-settings | Out-String
++    $nativeExit = $LASTEXITCODE
++    if ($nativeExit -ne 0 -or $settings -notmatch '(?m)^max-instance-fields= *7\s*$') { throw 'Incorrect field limit reflection.' }
++    $caseCount++
++
++    $executable = Join-Path $scratch.FullName 'instance_fields.exe'
++    & $LinkCompilerPath -w all -i $fixtureRoot -x $executable $sourcePath
++    $compileExit = $LASTEXITCODE
++    if ($compileExit -ne 0) { throw 'Field-budget runtime fixture did not compile.' }
++    $runtime = & $executable 2>&1 | Out-String
++    $runExit = $LASTEXITCODE
++    if ($runExit -ne 0 -or ($runtime -replace '\s','') -ne '42,5,3') { throw 'Wrong observed field runtime behavior.' }
++    $caseCount++
++    foreach ($pin in $pins) { if ((Get-FileHash -LiteralPath $pin.Path).Hash -ne $pin.SHA256) { throw ('Test input changed: ' + $pin.Path) } }
++    [ordered]@{Cases=$caseCount;ExitCode=0;Pins=$pins;CompilerChanged=$false;LinuxNativeExecutionClaimed=$false;SuccessfulScratchRetained=$false} |
++        ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'field-budget-regressions.json') -Encoding UTF8
++    Write-Output ('Instance-field budget passed: ' + $caseCount + ' cases.')
++} finally {
++    $resolved = (Resolve-Path -LiteralPath $scratch.FullName).Path.TrimEnd('\')
++    $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')
++    if ((Split-Path -Parent $resolved) -ne $tempRoot -or
++        (Split-Path -Leaf $resolved) -notmatch '^fblint-field-budget-[a-f0-9]{32}$' -or
++        (Get-Item -LiteralPath $resolved).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unsafe field-budget test cleanup.' }
++    Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
++}
++# end of test_instance_field_budget.ps1
++
+*** Update File: C:/fblint/test_proposed_rules.ps1
+@@
+     "--select", "FBL-DESIGN-004",
+     $tooManyInstanceFieldsPath
+ )
+-Require-RuleCount $tooManyInstanceFields "FBL-DESIGN-004" 1
++Require-RuleCount $tooManyInstanceFields "FBL-DESIGN-004" 3
+ Require-RuleAtExpectedLines $tooManyInstanceFields `
+     "FBL-DESIGN-004" $tooManyInstanceFieldsPath
+ 
+@@
+     "--max-instance-fields", "6",
+     $tooManyInstanceFieldsPath
+ )
+-Require-RuleCount $tooManyInstanceFieldsAtSix "FBL-DESIGN-004" 2
++Require-RuleCount $tooManyInstanceFieldsAtSix "FBL-DESIGN-004" 4
+ Require-RuleAtExpectedLines $tooManyInstanceFieldsAtSix `
+     "FBL-DESIGN-004" $tooManyInstanceFieldsPath @("EXPECT", "CUSTOM")
+ 
+@@
+     "--max-instance-fields", "8",
+     $tooManyInstanceFieldsPath
+ )
+-Reject-Rule $tooManyInstanceFieldsAtEight "FBL-DESIGN-004"
++Require-RuleCount $tooManyInstanceFieldsAtEight "FBL-DESIGN-004" 1
++Require-RuleAtExpectedLines $tooManyInstanceFieldsAtEight `
++    "FBL-DESIGN-004" $tooManyInstanceFieldsPath @("OVER-EIGHT")
+ 
+ $tooManyInstanceFieldsDisabled = Invoke-SemanticLinter @(
+     "--no-config",
+@@
+     $tooManyInstanceFieldsPath
+ )
+ Require-RuleCount $tooManyInstanceFieldsStyleProfile `
+-    "FBL-DESIGN-004" 1
++    "FBL-DESIGN-004" 3
+ 
+ $tooManyInstanceFieldsWithoutSemantics = Invoke-Linter @(
+     "--no-semantic",
+*** Add File: C:/fblint/test_public_method_budget.ps1
++<#
++    Project: fb-linter regression tests
++    File: test_public_method_budget.ps1
++    Purpose: Verify real compiler-owned public API budgets.
++    Responsibilities: Counts, locations, options, encodings and native execution.
++    This file does not infer production ownership or retain successful scratch.
++#>
++
++param(
++    [string]$LinterPath = (Join-Path $PSScriptRoot 'fb_linter.exe'),
++    [string]$CompilerPath = 'C:\FreeBASIC\fbc.exe',
++    [string]$LinkCompilerPath = 'C:\FreeBASIC\fbc64.exe'
++)
++$ErrorActionPreference = 'Stop'
++$fixtureRoot = Join-Path $PSScriptRoot 'fixtures'
++$sourcePath = Join-Path $fixtureRoot 'public_methods.bas'
++$headerPath = Join-Path $fixtureRoot 'public_methods_limits.bi'
++$expected = @()
++$caseCount = 0
++foreach ($fixture in @($sourcePath,$headerPath)) {
++    $lines = @(Get-Content -LiteralPath $fixture)
++    for ($index = 0; $index -lt $lines.Count; $index++) {
++        $declaration = [regex]::Match($lines[$index], '^\s*Type\s+([A-Za-z_][A-Za-z_0-9]*).*(EXPECT|SUPPRESSED)-PUBLIC:\s*([0-9]+)')
++        if ($declaration.Success) {
++            $expected += [pscustomobject]@{Type=$declaration.Groups[1].Value.ToUpperInvariant();Count=[int]$declaration.Groups[3].Value;Suppressed=$declaration.Groups[2].Value -eq 'SUPPRESSED';Path=$fixture;Line=$index+1;Column=$declaration.Groups[1].Index+1}
++        }
++    }
++}
++if ($expected.Count -ne 11) { throw 'Missing independent public-method expectations.' }
++$configPath = Join-Path $fixtureRoot 'public_methods.toml'
++$secondRoot = Join-Path $fixtureRoot 'public_methods_second.bas'
++$pins = @($PSCommandPath,$sourcePath,$headerPath,$configPath,$secondRoot,$LinterPath,$CompilerPath,$LinkCompilerPath) |
++    ForEach-Object { [pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath $_).Hash} }
++if ((Get-PSDrive -Name C).Free -lt 10GB -or (Get-PSDrive -Name E).Free -lt 5GB) { throw 'Insufficient test headroom.' }
++$scratch = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('fblint-public-api-' + [guid]::NewGuid().ToString('N')))
++
++function Invoke-BudgetCase([string]$CaseName, [int]$Limit, [string]$Target='windows',
++    [string]$Profile='strict', [bool]$Select=$true, [string[]]$Extra=@(), [string]$InputPath=$sourcePath,
++    [int]$ExpectedUnused=0) {
++    $csv = Join-Path $scratch.FullName ($CaseName + '.csv')
++    $arguments = @('--no-config','--quiet','--honor-suppressions','--profile',$Profile,'--target',$Target,
++        '--compiler',$CompilerPath,'--csv',$csv,'--max-public-methods',[string]$Limit)
++    if ($Select) { $arguments += @('--select','FBL-DESIGN-010') }
++    $semanticEnabled = $Extra -notcontains '--no-semantic'
++    if ($Limit -gt 0 -and $semanticEnabled) { $arguments += '--require-semantic' }
++    $output = & $LinterPath @arguments @Extra $InputPath 2>&1 | Out-String
++    $nativeExit = $LASTEXITCODE
++    if ($nativeExit -ne 0) { throw ($CaseName + ' exit ' + $nativeExit + ': ' + $output) }
++    $findings = @(Import-Csv -LiteralPath $csv | Where-Object rule -eq 'FBL-DESIGN-010')
++    if ($Extra -contains '--report-unused-suppressions' -and
++        @(Import-Csv -LiteralPath $csv | Where-Object rule -eq 'FBL-DOC-SUP-004').Count -ne $ExpectedUnused) {
++        throw ($CaseName + ': suppression-use reporting disagrees with the enabled budget.')
++    }
++    $wanted = @()
++    if ($semanticEnabled -and $Limit -gt 0 -and ($Select -or $Profile -eq 'style')) {
++        $wanted = @($expected | Where-Object { $_.Count -gt $Limit -and (-not $_.Suppressed -or $Extra -contains '--no-suppressions') })
++    }
++    $expandedCount = 0
++    if ($semanticEnabled -and $Limit -gt 0 -and $Limit -lt 2 -and ($Select -or $Profile -eq 'style')) { $expandedCount = 1 }
++    if ($findings.Count -ne $wanted.Count + $expandedCount) {
++        throw ($CaseName + ': incorrect diagnostic count: ' + ($findings | Out-String) + $output)
++    }
++    foreach ($fact in $wanted) {
++        $matching = @($findings | Where-Object { $_.message -match ('^type ' + $fact.Type + ' has ' + $fact.Count + ' direct public methods,') })
++        if ($matching.Count -ne 1 -or [int]$matching[0].line -ne $fact.Line -or
++            [int]$matching[0].column -ne $fact.Column -or
++            (Split-Path -Leaf $matching[0].path) -ne (Split-Path -Leaf $fact.Path)) {
++            throw ($CaseName + ': wrong compiler-owned count/location for ' + $fact.Type)
++        }
++    }
++    if ($expandedCount -eq 1) {
++        $expanded = @($findings | Where-Object message -match '^type EXPANDEDAPI has 2 direct public methods,')
++        if ($expanded.Count -ne 1) { throw ($CaseName + ': missing expanded API count') }
++        if ([int]$expanded[0].line -eq 0 -and [int]$expanded[0].column -ne 0) { throw 'Unlocated site has a guessed column.' }
++    }
++    Write-Output ('Public API case passed: ' + $CaseName)
++    $script:caseCount++
++}
++
++function Invoke-UnavailableBudgetCase([string]$CaseName, [bool]$Select,
++    [string]$InputPath, [int]$ExpectedExit) {
++    $csv = Join-Path $scratch.FullName ($CaseName + '.csv')
++    $arguments = @('--no-config','--quiet','--profile','style','--compiler',
++        (Join-Path $scratch.FullName 'absent-fbc.exe'),'--csv',$csv)
++    if ($Select) { $arguments += @('--select','FBL-DESIGN-010') }
++    # A requested compiler-owned budget must fail when facts are unavailable,
++    # but optional style advice must preserve ordinary source-only linting.
++    $ErrorActionPreference = 'Continue'
++    try {
++        $output = & $LinterPath @arguments $InputPath 2>&1 | Out-String
++        $nativeExit = $LASTEXITCODE
++    } finally {
++        $ErrorActionPreference = 'Stop'
++    }
++    if ($nativeExit -ne $ExpectedExit) { throw ($CaseName + ' exit ' + $nativeExit + ': ' + $output) }
++    if (@(Import-Csv -LiteralPath $csv | Where-Object rule -eq 'FBL-DESIGN-010').Count -ne 0) {
++        throw ($CaseName + ': invented a budget without compiler ownership facts.')
++    }
++    if ($ExpectedExit -eq 2 -and $output -notmatch 'validated schema 27 ownership') {
++        throw ($CaseName + ': missing explanation for unavailable budget analysis.')
++    }
++    Write-Output ('Public API case passed: ' + $CaseName)
++    $script:caseCount++
++}
++
++try {
++    $rootText = [IO.File]::ReadAllText($sourcePath)
++    $encodings = [ordered]@{
++        utf16le=[Text.UnicodeEncoding]::new($false,$true)
++        utf8bom=[Text.UTF8Encoding]::new($true)
++        utf16be=[Text.UnicodeEncoding]::new($true,$true)
++        utf32le=[Text.UTF32Encoding]::new($false,$true)
++        utf32be=[Text.UTF32Encoding]::new($true,$true)
++    }
++    foreach ($encoding in $encodings.GetEnumerator()) {
++        $encodedPath = Join-Path $scratch.FullName 'public_methods.bas'
++        [IO.File]::WriteAllText($encodedPath,$rootText,$encoding.Value)
++        Copy-Item -LiteralPath $headerPath -Destination (Join-Path $scratch.FullName 'public_methods_limits.bi') -Force
++        Invoke-BudgetCase ('encoding-' + $encoding.Key) 1 'windows' 'strict' $true @() $encodedPath
++    }
++    Invoke-BudgetCase 'default-boundary' 20
++    Invoke-BudgetCase 'exact-maximum' 21
++    Invoke-BudgetCase 'low-limit' 1
++    Invoke-BudgetCase 'child-boundary' 6
++    Invoke-BudgetCase 'child-over' 5
++    Invoke-BudgetCase 'zero-disable' 0
++    Invoke-BudgetCase 'strict-not-selected' 1 'windows' 'strict' $false
++    Invoke-BudgetCase 'style-enabled' 1 'windows' 'style' $false
++    Invoke-BudgetCase 'style-semantic-disabled' 1 'windows' 'style' $false @('--no-semantic')
++    Invoke-BudgetCase 'selected-semantic-disabled' 1 'windows' 'strict' $true @('--no-semantic')
++    Invoke-UnavailableBudgetCase 'optional-missing-compiler' $false $sourcePath 0
++    Invoke-UnavailableBudgetCase 'selected-missing-compiler' $true $sourcePath 2
++    Invoke-UnavailableBudgetCase 'optional-header-only' $false $headerPath 0
++    Invoke-BudgetCase 'linux-front-end' 1 'linux'
++    Invoke-BudgetCase 'without-suppressions' 1 'windows' 'strict' $true @('--no-suppressions')
++    Invoke-BudgetCase 'suppression-is-used' 1 'windows' 'strict' $true @(
++        '--report-unused-suppressions','--select','FBL-DESIGN-010,FBL-DOC-SUP-004')
++    Invoke-BudgetCase 'unused-suppression-still-visible' 20 'windows' 'strict' $true @(
++        '--report-unused-suppressions','--select','FBL-DESIGN-010,FBL-DOC-SUP-004') $sourcePath 1
++    Invoke-BudgetCase 'multiple-roots' 20 'windows' 'strict' $true @($secondRoot)
++    foreach ($invalid in @('-1','wrong','9223372036854775808')) {
++        # Windows PowerShell promotes native stderr to an ErrorRecord. These
++        # invocations intentionally fail, so check their native status directly.
++        $ErrorActionPreference = 'Continue'
++        try {
++            $output = & $LinterPath --no-config --max-public-methods $invalid --show-settings 2>&1 | Out-String
++            $nativeExit = $LASTEXITCODE
++        } finally {
++            $ErrorActionPreference = 'Stop'
++        }
++        if ($nativeExit -ne 2 -or $output -notmatch 'max-public-methods') { throw 'Invalid limit was not rejected.' }
++        $caseCount++
++    }
++    $config = & $LinterPath --no-config --show-settings 2>&1 | Out-String
++    $nativeExit = $LASTEXITCODE
++    if ($nativeExit -ne 0 -or $config -notmatch '(?m)^max-public-methods= *20\s*$') { throw 'Incorrect default limit reflection.' }
++    $caseCount++
++    $config = & $LinterPath --config $configPath --show-settings | Out-String
++    $nativeExit = $LASTEXITCODE
++    if ($nativeExit -ne 0 -or $config -notmatch '(?m)^max-public-methods= *21\s*$') { throw 'Public-method configuration was not loaded.' }
++    $caseCount++
++    $config = & $LinterPath --config $configPath --max-public-methods 6 --show-settings | Out-String
++    $nativeExit = $LASTEXITCODE
++    if ($nativeExit -ne 0 -or $config -notmatch '(?m)^max-public-methods= *6\s*$') { throw 'CLI did not override configured public-method limit.' }
++    $caseCount++
++
++    $executable = Join-Path $scratch.FullName 'public_methods.exe'
++    & $LinkCompilerPath -w all -i $fixtureRoot -x $executable $sourcePath
++    $compileExit = $LASTEXITCODE
++    if ($compileExit -ne 0) { throw 'Public API runtime fixture did not compile.' }
++    $runtime = & $executable 2>&1 | Out-String
++    $runExit = $LASTEXITCODE
++    $observedValues = ($runtime -split '\s+' | Where-Object { $_ }) -join ','
++    if ($runExit -ne 0 -or $observedValues -ne '11,12,13,14,7') { throw 'Wrong observed public API runtime behavior.' }
++    $caseCount++
++    foreach ($pin in $pins) { if ((Get-FileHash -LiteralPath $pin.Path).Hash -ne $pin.SHA256) { throw ('Test input changed: ' + $pin.Path) } }
++    [ordered]@{Cases=$caseCount;ExitCode=0;Pins=$pins;CompilerChanged=$false;LinuxNativeExecutionClaimed=$false;SuccessfulScratchRetained=$false} |
++        ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'public-method-regressions.json') -Encoding UTF8
++    Write-Output ('Public API budget passed: ' + $caseCount + ' cases.')
++} finally {
++    $resolved = (Resolve-Path -LiteralPath $scratch.FullName).Path.TrimEnd('\')
++    $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')
++    if ((Split-Path -Parent $resolved) -ne $tempRoot -or
++        (Split-Path -Leaf $resolved) -notmatch '^fblint-public-api-[a-f0-9]{32}$' -or
++        (Get-Item -LiteralPath $resolved).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unsafe public API test cleanup.' }
++    Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
++}
++
++# end of test_public_method_budget.ps1
++
+*** End Patch

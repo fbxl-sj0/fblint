@@ -1,0 +1,79 @@
+--- src/fb_linter.bas
++++ src/fb_linter.bas
+@@ -55,7 +55,7 @@
+ Const FBLINT_SEVERITY_ERROR As Integer = 2
+ 
+ Const FBLINT_VERSION As String = "1.0.0"
+-Const FBLINT_RULESET_VERSION As String = "2026.10.234"
++Const FBLINT_RULESET_VERSION As String = "2026.10.235"
+ Const FBLINT_CONFIG_FILE_NAME As String = "fblint.toml"
+ Const MAX_COPYRIGHT_SCAN_BYTES As Integer = 4096
+ 
+@@ -4002,6 +4002,7 @@
+ #Include Once "fb_linter_object_initialization_rules.bi"
+ #Include Once "fb_linter_default_call_rules.bi"
+ #Include Once "fb_linter_call_spacing.bi"
++#Include Once "fb_linter_operator_gaps.bi"
+ #Include Once "fb_linter_no_effect_replace.bi"
+ #Include Once "fb_linter_enum_portability.bi"
+ #Include Once "fb_linter_environment_casing.bi"
+@@ -5534,6 +5535,7 @@
+         FblintRunContextRule(RunNativeSecurityCallChecks, FilePath)
+         FblintRunContextRule(RunDefaultArgumentCallChecks, FilePath)
+         FblintRunContextRule(RunCallSpacingChecks, FilePath)
++        FblintRunContextRule(RunOperatorGapChecks, FilePath)
+         FblintRunContextRule(RunNoEffectReplaceChecks, FilePath)
+         FblintRunContextRule(RunEnumPortabilityChecks, FilePath)
+         FblintRunContextRule(RunEnvironmentCasingChecks, FilePath)
+@@ -7792,6 +7794,18 @@
+         Case "FBL-FMT-024"
+             Return "Explicit selection: compiler-owned binary bitwise and shift operators require separation on both sides. Original roles, physical spelling and decoded sites are checked; generated operators are excluded. No automatic rewrite."
+ 
++        Case "FBL-FMT-027"
++            Return "Explicit selection: multiple ASCII spaces before a compiler-owned operator. Tabs belong to FBL-FMT-029. Native roles and adjacent-operator gap ownership are preserved; no automatic rewrite."
++
++        Case "FBL-FMT-028"
++            Return "Explicit selection: multiple ASCII spaces after a compiler-owned operator. Tabs belong to FBL-FMT-030. Native roles and adjacent-operator gap ownership are preserved; no automatic rewrite."
++
++        Case "FBL-FMT-029"
++            Return "Explicit selection: a tab before a compiler-owned operator, including mixed space/tab gaps. Native roles, comments and continuations are preserved; no automatic rewrite."
++
++        Case "FBL-FMT-030"
++            Return "Explicit selection: a tab after a compiler-owned operator, including mixed space/tab gaps. Native roles, comments and continuations are preserved; no automatic rewrite."
++
+         Case "FBL-FMT-026"
+             Return "Explicit selection: whitespace before compiler-owned parameter or subscript delimiters. Native bindings, parsed expressions and macro origins establish applications. Preserve comments, continuations and macros; no automatic rewrite."
+ 
+--- src/fb_linter_semantic_call_inputs.bi
++++ src/fb_linter_semantic_call_inputs.bi
+@@ -1,7 +1,7 @@
+ ' Project: fb-linter compiler integration
+ ' File: fb_linter_semantic_call_inputs.bi
+-' Purpose: Validate original inputs attached to selected call arguments.
+-' Responsibilities: Formal ownership, module closure, defaults and bounded chains.
++' Purpose: Validate selected virtual targets and original call arguments.
++' Responsibilities: Virtual selections, formal ownership, module closure and bounded chains.
+ ' This file intentionally does NOT infer call effects or caller source spelling.
+ ' Targets: Native FreeBASIC host build; lint subjects use shared target options.
+ ' Module API: Internal include surface for the linter build; not a standalone library interface.
+@@ -94,8 +94,19 @@
+             If NodeRow = 0 OrElse SymbolRow = 0 OrElse StaticTargets(NodeRow) <> 0 Then Return 0
+             If Schema27Number(NodeRow, 4) <> 9 OrElse Schema27Number(SymbolRow, 3) <> FBLINT_SEMANTIC_SYMBOL_CLASS_PROC OrElse _
+                Schema27Rows(NodeRow).ModuleOrdinal <> Schema27Rows(RowIndex).ModuleOrdinal OrElse _
+-               Schema27Rows(SymbolRow).ModuleOrdinal <> Schema27Rows(RowIndex).ModuleOrdinal Then Return 0
++               Schema27Rows(SymbolRow).ModuleOrdinal <> Schema27Rows(RowIndex).ModuleOrdinal OrElse _
++               Schema27Value(Schema27Find("K", "node", Schema27Value(NodeRow, 1), "call-kind"), 4) <> "virtual" Then Return 0
+             StaticTargets(NodeRow) = SymbolRow
++        End If
++        RowIndex = Schema27Rows(RowIndex).NextTag
++    Loop
++    ' Generated operator CALLs can lack a written source binding. Their
++    ' selected virtual procedure still has to survive the model transaction.
++    RowIndex = Schema27First("N")
++    Do While RowIndex > 0
++        If Schema27Number(RowIndex, 4) = 9 AndAlso _
++           Schema27Value(Schema27Find("K", "node", Schema27Value(RowIndex, 1), "call-kind"), 4) = "virtual" Then
++            If StaticTargets(RowIndex) = 0 Then Return 0
+         End If
+         RowIndex = Schema27Rows(RowIndex).NextTag
+     Loop

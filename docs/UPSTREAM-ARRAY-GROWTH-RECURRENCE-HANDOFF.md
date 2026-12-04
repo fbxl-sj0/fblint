@@ -1,0 +1,99 @@
+<!--
+Project: fb-linter semantic array policies
+File: UPSTREAM-ARRAY-GROWTH-RECURRENCE-HANDOFF.md
+Purpose: Hand off same-storage geometric upper-bound proof and complete reports.
+Responsibilities: Native identities, qualification, adoption and remaining limits.
+This file intentionally does NOT install tools or award inventory credit.
+-->
+
+# Array growth recurrence, 2026-11-08
+
+Owner: 01a11122-c112-7b00-9ebe-3a57f9e92562.
+Private root: C:/fblint/build/array-growth-recurrence-work.
+Parent: identifier length READY 8D1497AC91AD0F5C08182C64F559916AEE5682D34C96C737B5F4EEA65D6B288D.
+
+Existing FBL523 no longer treats any multiplication or left shift as geometric
+capacity growth. `ReDim Preserve values(index * 2)` and `index Shl 1` inside a
+unit-step loop still grow linearly. A bound based on a different array, record
+receiver or dimension also cannot establish the resized array's recurrence.
+
+The exemption now proves an affine expression factor*UBound(target,dimension)
+plus a constant, with factor>1, using accepted original EX operands and native
+numeric values. It supports operand reversal, add/subtract, integer constant
+factors, shift-left and ordinary capacity doubling `(UBound(a)+1)*2-1`.
+The old shape-only geometric classifier is removed. FBL-LOOP-009 and FBL-ARR-008
+share the corrected exemption; their existing unit-bound/nested-loop policies
+and messages remain. IDs, configuration, defaults and engine dispatch do not change.
+
+Selected runtime contracts identify ReDim/Preserve; source array and descriptor
+relations distinguish storage. Bound-query symbol and selected dimension must
+match that resize. A field query stores its record address, whereas the runtime
+receives the descriptor field address: native field layout normalizes these
+views. Inline records and fixed borrowed ByRef record addresses are supported;
+same-named fields on different receivers remain distinct. String and constructor-
+bearing UDT elements are included. Missing descriptor provenance refuses the
+whole batch instead of converting quiet geometric cases into warnings.
+
+The provider keeps resizes with an observed CFG path from entry even when a
+later expression makes another part of the phase opaque. A zero reachability
+result in an open phase refuses; it is not treated as proof of dead code.
+Closed unreachable loops stay quiet. The shared CFG infrastructure is unchanged.
+This repairs the measured native fixture with a later compound OrElse/End check.
+
+Every pending report uses a mapped physical statement or macro invocation,
+including #Line0. Sites are staged, publication admitted atomically and source
+bytes verified twice. Scratch/work, source-file count and affine arithmetic
+are bounded. Affine terms are limited to magnitude10^9 so products fit signed
+64-bit intermediates; shift counts0..29. This bounds proof, not source arrays.
+No automatic rewrite or allocation-success claim is made.
+
+Consumer: `E9CBB6A8E3F86C608B1F67C749726DC32FAA4A2EE286A934B80838407C89EB06`.
+Producer: `C73DA01B95132C88A3E829A4247F768A1270DED2F5A39EF8C13B6794BA269ABF` reused unchanged. Required identities already exist;
+no compiler, wire, reader grammar or shared reader-validation change.
+
+All34 focused checks pass:
+
+- Three target checks each match20 exact sites on Win64/Win32/Linux: linear
+  scaling, genuine recurrence, wrong array/dimension/receiver, formals, nested
+  loops, whole macros and physical remapping.
+- Three scope checks cover borrowed record fields, String/UDT array elements,
+  proven dead code and a dedicated quiet ByRef receiver fixture.
+- Seven unavailable/damaged controls publish zero findings: three required
+  capabilities, receiver, selected dimension, descriptor relation and report site.
+- Seventeen workflow checks cover automatic export, workers, ignore/select,
+  suppression, stale-source refusal, six encodings, binary/GAS64 bundles,
+  no-semantic silence, zero fixes and shared-header jobs1/2 deduplication.
+  Actual native execution prints ARRAY_GROWTH_NATIVE 8 15 20, checking both
+  preserved array contents and their different linear/geometric bounds.
+- Three predecessor/neighbor checks measure 13 old versus 20 current array
+  sites: 14 restored findings, 7 removed false positives and 6 identical
+  common sites/messages. All25 configured NAME006 neighbor findings are identical.
+- Adoption replays the one logical edit exactly, preserving CRLF line endings.
+  The shared ArrayResizeRuntime classifier is byte-identical. Strict installed lint covers21
+  changed modules/fixtures with errors0/warnings0 and zero production advice.
+  Any retained fixture advice is reviewed in the adoption receipt.
+
+Final runtime-checked streamed build: 130.295s, graph837/includes895,
+zero diagnostics and zero source drift. Two physical overlays contain only
+one logical edit: src/fb_linter_array_resize_rules.bi. Main is byte-identical.
+Nine archives are reused; one consumer and one small native image retained.
+Cleanup frees 114967724 generated bytes with exact-path/hash receipts
+and removes this packet's empty E scratch. Other E trees and sealed parents
+remain intact. Sources/models stay C:/fblint.
+
+Adopt array-growth-recurrence-consumer-adoption.patch using exact preimages and
+after hashes from ARRAY-GROWTH-RECURRENCE-ADOPTION-LINT01.json. Compose against
+the current integration source; do not overwrite newer peer changes blindly.
+Original clang-tidy checker/tests/docs/license are pinned under upstream at
+LLVM e44fff5decc7889bdf6b15bac4ff36563a6dfdbe. Reference:
+https://github.com/llvm/llvm-project/blob/e44fff5decc7889bdf6b15bac4ff36563a6dfdbe/clang-tools-extra/clang-tidy/performance/InefficientVectorOperationCheck.cpp
+
+This is FreeBASIC native ReDim allocation-cost advice. Configured C++/protobuf
+reserve/push APIs, arbitrary pointer/indexed field aliases, inter-statement
+capacity-local recurrences, allocation success and exhaustive runtime-size
+proofs are not claimed. The broad upstream mapping remains scoped, not newly
+closed by this private packet. Dedicated integration owns shared composition,
+combined/current-source acceptance, installation and inventory credit, all0
+here. No unrelated broad tests ran. The full upstream-rule goal stays active.
+
+<!-- end of UPSTREAM-ARRAY-GROWTH-RECURRENCE-HANDOFF.md -->

@@ -1,0 +1,43 @@
+--- a/src/fb_linter_semantic.bi
++++ b/src/fb_linter_semantic.bi
+@@ -9132,6 +9132,8 @@
+            FblintSemanticSchemaHasMetadata(SchemaVersion) = 0 Then
+             Return 0
+         End If
++    Case "redim-constructor"
++        If SchemaVersion <> FBLINT_SEMANTIC_SCHEMA_V27 Then Return 0
+     Case "scope-exit-destructor", "delete-destructor", _
+          "return-constructor"
+         If SchemaVersion <> FBLINT_SEMANTIC_SCHEMA_V17 AndAlso _
+--- a/src/fb_linter_semantic_schema20.bi
++++ b/src/fb_linter_semantic_schema20.bi
+@@ -488,7 +488,7 @@
+         For I = 1 To 3
+             If Schema20Reference("symbol", Fields(I), 0, Identities()) = 0 Then Return 0
+         Next I
+-        If Schema20Choice(Fields(4), "|default-constructor|initializer-constructor|new-constructor|destructor-call|argument-constructor|temporary-destructor|scope-exit-destructor|delete-destructor|return-constructor|") = 0 OrElse _
++        If Schema20Choice(Fields(4), "|default-constructor|initializer-constructor|new-constructor|destructor-call|argument-constructor|temporary-destructor|scope-exit-destructor|delete-destructor|return-constructor|redim-constructor|") = 0 OrElse _
+            Left(Fields(11), 4) <> "sig2" OrElse Schema20Flag(Fields(5)) = 0 OrElse _
+            Schema20Range(Fields(), 6) = 0 Then Return 0
+     Case "P"
+--- a/src/fb_linter_static_construction_rules.bi
++++ b/src/fb_linter_static_construction_rules.bi
+@@ -43,7 +43,7 @@
+ Private Function StaticConstructionKind(ByRef KindText As String) As Integer
+     Select Case KindText
+     Case "default-constructor", "initializer-constructor", "new-constructor", _
+-         "argument-constructor", "return-constructor": Return -1
++         "argument-constructor", "return-constructor", "redim-constructor": Return -1
+     End Select
+     Return 0
+ End Function
+@@ -111,6 +111,9 @@
+                 Next Slot
+                 Dim As LongInt TargetId = StaticConstructionSymbol(Values(0)), TypeId = StaticConstructionSymbol(Values(1))
+                 Dim As String KindText = FblintTsvField(Payload, 2)
++                If KindText = "redim-constructor" AndAlso (Values(2) < 1 OrElse Values(3) < 1) Then
++                    FailureText = "REDIM construction lacks source ownership": Return 0
++                End If
+                 Dim As LongInt NativeType = ContractSymbols(OwnerId).SubTypeId
+                 If ContractSymbols(OwnerId).ClassId = 10 Then NativeType = OwnerId
+                 If TargetId < 1 OrElse TypeId < 1 OrElse StaticConstructionKind(KindText) = 0 OrElse _
