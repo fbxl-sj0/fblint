@@ -330,7 +330,7 @@ Private Function ContinueElseTransfer(ByVal ContinueRow As LongInt, _
 End Function
 
 Private Function ContinueElseFirstAction(ByVal ElseSlot As LongInt, _
-    Bodies() As EmptyControlBody, ByRef Keywords() As String, _
+    Bodies() As EmptyControlBody, Keywords() As String, _
     ByRef ContinueRow As LongInt, ByRef WorkLeft As LongInt) As Integer
     ContinueRow = 0
     Dim As LongInt RowIndex = Schema27First("ST"), FirstAction
@@ -360,7 +360,7 @@ Private Function ContinueElseFirstAction(ByVal ElseSlot As LongInt, _
 End Function
 
 Private Function ContinueElseFollowingWork(ByVal IfBlockRow As LongInt, ByVal LoopBlockRow As LongInt, _
-    ByRef Keywords() As String) As Integer
+    Keywords() As String) As Integer
     Dim As LongInt EndingRow = Schema27Find("BEND", Schema27Value(IfBlockRow, 1))
     Dim As LongInt EndStatement = Schema27Find("ST", Schema27Value(EndingRow, 2))
     If EndingRow = 0 OrElse EndStatement = 0 Then Return 0

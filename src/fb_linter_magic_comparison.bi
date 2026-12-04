@@ -262,12 +262,12 @@ Private Function MagicDefinitionStatementLocation(ByRef Literal As MagicComparis
     WorkLeft -= 5
     If WorkLeft < 0 Then FailureText = "magic macro statement-origin budget exceeded": Return 0
     Dim As String LiteralId = LTrim(Str(Literal.Token.Identity))
-    Dim As LongInt TokenOrigin = Schema27Find("MR", "expression", LiteralId, "start")
-    If TokenOrigin < 1 Then FailureText = "magic macro literal origin is missing": Return 0
-    If Schema27Rows(TokenOrigin).ModuleOrdinal <> Literal.Value.ModuleOrdinal Then
+    Dim As LongInt TokenOriginRow = Schema27Find("MR", "expression", LiteralId, "start")
+    If TokenOriginRow < 1 Then FailureText = "magic macro literal origin is missing": Return 0
+    If Schema27Rows(TokenOriginRow).ModuleOrdinal <> Literal.Value.ModuleOrdinal Then
         FailureText = "magic macro literal module ownership is invalid": Return 0
     End If
-    Dim As LongInt TokenMacro = Schema27Find("MI", Schema27Value(TokenOrigin, 3))
+    Dim As LongInt TokenMacro = Schema27Find("MI", Schema27Value(TokenOriginRow, 3))
     If TokenMacro < 1 Then FailureText = "magic macro literal supplier is missing": Return 0
     Dim As String StatementId = LTrim(Str(Schema27Number(Literal.Value.StatementRow, 1)))
     Dim As LongInt StatementOrigin = Schema27Find("MR", "statement", StatementId, "start")
