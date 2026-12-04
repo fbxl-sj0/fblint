@@ -1,9 +1,10 @@
 # fb-linter
 
 FreeBASIC lint and bounded static-analysis tools. Source is in `src/`, supporting
-material is in `docs/`. Current integration evidence is under
-`E:/fblint-integration-20261024`; historical receipts remain under `build/`.
-The FreeBASIC lint skill uses the compatibility `fb_linter.exe` command.
+material is in `docs/`, and source integration notes stay alongside that
+material. The local `build/` directory is scratch space; product builds and
+runtime behavior do not depend on its contents. The FreeBASIC lint skill uses
+the compatibility `fb_linter.exe` command.
 
 The development source declares ruleset `2026.12.342`. The packaged Windows
 executables in this folder still report `2026.10.280`; `.342` has not completed

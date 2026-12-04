@@ -224,6 +224,8 @@ Function CollectRedundantControlTails(Blocks() As CompilerControlBlock, ByVal Bl
     Return -1
 End Function
 
+#Include Once "fb_linter_continue_else_rules.bi"
+
 Sub RunControlTransferChecks(ByRef RootPath As String)
     If SelectedRuleCount = 0 OrElse CompilerConstructMetricsAvailable() = 0 Then Exit Sub
     Dim As Integer CheckElse = RuleIsEnabled("FBL-CF-010", "cf")
@@ -246,11 +248,21 @@ Sub RunControlTransferChecks(ByRef RootPath As String)
     ReDim Findings(0 To BodyCount + Schema27Count("ST") + 1)
     ReDim Queue(0 To BlockCount)
     ReDim Marks(0 To BlockCount)
-    If (CheckElse <> 0 AndAlso CollectUnnecessaryAlternatives(Bodies(), BodyCount, Blocks(), BlockCount, _
-        Findings(), FindingCount, Queue(), Marks(), Stamp, WorkLeft) = 0) OrElse _
-       (CheckTail <> 0 AndAlso CollectRedundantControlTails(Blocks(), BlockCount, Findings(), FindingCount, _
-        Queue(), Marks(), Stamp, WorkLeft) = 0) Then
+    If CheckElse <> 0 AndAlso CollectUnnecessaryAlternatives(Bodies(), BodyCount, Blocks(), BlockCount, _
+        Findings(), FindingCount, Queue(), Marks(), Stamp, WorkLeft) = 0 Then
         FailureText = "compiler control-transfer proof is incomplete"
+    End If
+    If Len(FailureText) = 0 AndAlso CheckTail <> 0 AndAlso _
+       CollectRedundantControlTails(Blocks(), BlockCount, Findings(), FindingCount, _
+        Queue(), Marks(), Stamp, WorkLeft) = 0 Then
+        FailureText = "compiler control-transfer proof is incomplete"
+    End If
+    If Len(FailureText) = 0 AndAlso CheckTail <> 0 AndAlso _
+       CollectContinueElseRestructuring(Bodies(), BodyCount, Blocks(), BlockCount, Findings(), FindingCount, _
+        Queue(), Marks(), Stamp, WorkLeft, FailureText) = 0 Then
+        If Len(FailureText) = 0 Then FailureText = "ELSE CONTINUE control-transfer proof is incomplete"
+    End If
+    If Len(FailureText) > 0 Then
         If WorkLeft < 0 Then FailureText = "compiler control-transfer budget exceeded"
         RecordAnalysisFailure "fb-linter: " + FailureText + " for " + RootPath
         Exit Sub
@@ -261,6 +273,9 @@ Sub RunControlTransferChecks(ByRef RootPath As String)
         If Findings(Slot).RuleKind = 10 Then
             RuleId = "FBL-CF-010"
             MessageText = "Alternative follows arms with no normal fallthrough; consider flattening the branch while preserving scopes and cleanup."
+        ElseIf Findings(Slot).RuleKind = 12 Then
+            RuleId = "FBL-CF-011"
+            MessageText = "ELSE continues this same loop before work that follows the IF; consider moving that work into the THEN arm while preserving scopes and cleanup. No automatic rewrite."
         Else
             RuleId = "FBL-CF-011"
             MessageText = "Terminal transfer reaches the same target as natural fallthrough, with only structural flow or cleanup in between."

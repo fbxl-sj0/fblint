@@ -467,6 +467,17 @@ fixture, test suite or whole-tree qualification was run. PowerShell is
 unavailable, so the generator's `-Check` mode was not run. The Linux default
 remains `.292` and packaged Windows commands remain `.280`.
 
+The local VS Code VSIX had drifted behind its source README and still described
+the `.297` candidate. It was rebuilt from the current extension tree with
+`@vscode/vsce` 3.9.2 and now carries the `.342` candidate guidance and the
+existing VS Code diagnostics, repair, rule-browser, JSONL and AI-client
+instructions. The updated artifact is
+`/home/jkfirth/fb-vscode-linter/dist/freebasic-linter-1.20.6.vsix`, SHA-256
+`4b0a4e18008233e3e48845f6375968c0a7afec7fcc9066481a7153b836300029`.
+Its VSIX archive structure is valid. Packaging reports that `package.json`
+has no repository field and the extension folder has no license file; neither
+value is established by this source export, so they remain open.
+
 ## Follow-up resolution checkpoint — 2026-12-04 (.341)
 
 `FBL-BOOL-020` absorption now searches a bounded tree of the same opposite
